@@ -13,10 +13,10 @@
 # pymarkdown's, and no tests or coverage. Any other tracked or untracked file differing
 # from BASE, or a git error while looking, runs everything.
 #
-# This script runs the tests and passes their reports, so the gate runs none of the
-# `[[test]]` commands a gate.toml lists, except on a change to docs alone, which passes no
-# reports; the template writes no gate.toml, and its other settings apply as they are. The settings and the
-# linters' rules are BASE's gate.toml and pyproject.toml, as octoflow-gate's README says a
+# This script runs the tests and passes their reports, or on a change to docs alone a
+# report of no tests, so the gate never runs the `[[test]]` commands a gate.toml lists.
+# The template writes no gate.toml; a project's own other settings apply as they are. The
+# settings and the linters' rules are BASE's gate.toml and pyproject.toml, as octoflow-gate's README says a
 # CI passes main's (the tree's own only when BASE has neither), so a change to them first
 # applies to the changes after it. This script, pytest's and coverage's options and the tool
 # versions in uv.lock are the tree's, so a change can alter how it is itself judged;
@@ -30,8 +30,8 @@
 # anything but 0 or 1 (its own 2, an interrupt's 130, a crash). A failing test does not
 # stop the run; the gate reports it.
 #
-# The release tarball is downloaded once per pinned version into
-# $XDG_CACHE_HOME/octoflow-gate/, and each run checks it against the pinned SHA-256 and
+# The release tarball is downloaded once per pin, version and SHA-256, into
+# $XDG_CACHE_HOME/octoflow-gate/<version>/<sha256>.tar.gz, and each run checks it against the pinned SHA-256 and
 # unpacks it afresh after the tests, so a test cannot leave a changed gate for later runs.
 # Within a run the tests, running as the same user, can still reach the gate's tools;
 # agent-estate's docs/adr/0001-pull-request-tests-can-reach-the-gate.md says why that is
@@ -47,7 +47,7 @@ gate_version=0.16.4
 gate_sha256=f19ddd478d5274e81e0d18057bfbb97f7ee1ad268f261102a78455c40849a49c
 
 base_name=${1:-refs/heads/main}
-tarball="${XDG_CACHE_HOME:-$HOME/.cache}/octoflow-gate/octoflow-gate-$gate_version.tar.gz"
+tarball="${XDG_CACHE_HOME:-$HOME/.cache}/octoflow-gate/$gate_version/$gate_sha256.tar.gz"
 
 top=$(git rev-parse --show-toplevel)
 cd "$top"
@@ -119,6 +119,10 @@ if ! pinned "$work/gate.tar.gz"; then
 fi
 mkdir "$work/gate" "$work/settings"
 tar -xzf "$work/gate.tar.gz" -C "$work/gate"
+if $docs_only; then
+	echo '<testsuites/>' >"$work/no-tests.xml"
+	reports=(--tests "$work/no-tests.xml")
+fi
 # BASE's settings, with BASE's linter rules beside them, where the gate reads them; an empty
 # gate.toml, all defaults, when BASE has rules but no settings (the header).
 touch "$work/settings/gate.toml"

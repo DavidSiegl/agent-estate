@@ -105,7 +105,8 @@ class Gate(unittest.TestCase):
         r = self.run_gate("main")
         self.assertEqual(r.returncode, 2)
         self.assertIn("does not match the pinned SHA-256", r.stderr)
-        self.assertEqual(list((self.tmp / "cache" / "octoflow-gate").iterdir()), [])
+        files = [p for p in (self.tmp / "cache").rglob("*") if p.is_file()]
+        self.assertEqual(files, [])
 
     def test_the_change_is_judged_by_bases_settings_with_the_tests_reports(self):
         self.release()
@@ -116,7 +117,7 @@ class Gate(unittest.TestCase):
         self.assertIn("--tests test-results.xml --coverage coverage.xml --out quality.md", log)
         self.assertIn("gate.toml\npyproject.toml\nrules = 'main'\n", log)
 
-    def test_a_change_to_docs_alone_passes_no_test_reports(self):
+    def test_a_change_to_docs_alone_passes_a_report_of_no_tests(self):
         self.release()
         # The pinned scripts/gate is no docs: main takes it, so the change is README.md alone.
         self.git("commit", "-qam", "pin")
@@ -124,19 +125,34 @@ class Gate(unittest.TestCase):
         self.write("README.md", "docs")
         r = self.run_gate("main")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("--tests", (self.root / "gate.log").read_text())
+        # A report of no tests, so the gate runs no gate.toml [[test]] command either.
+        self.assertRegex((self.root / "gate.log").read_text(), r"--tests \S*/no-tests\.xml --out")
         self.assertFalse((self.root / "test-results.xml").exists())
+
+    def test_bases_gate_toml_is_the_settings_with_bases_rules_beside_it(self):
+        self.write("gate.toml", "settings = 'main'\n")
+        self.git("add", "gate.toml")
+        self.git("commit", "-qm", "settings")
+        self.git("tag", "-f", "main")
+        self.release()
+        self.write("gate.toml", "settings = 'change'\n")
+        r = self.run_gate("main")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("gate.toml\npyproject.toml\nsettings = 'main'\nrules = 'main'\n",
+                      (self.root / "gate.log").read_text())
 
     def test_the_gates_error_is_1_and_anything_else_it_exits_with_is_2(self):
         for gate_exit, want in ((1, 1), (2, 2), (130, 2), (101, 2)):
             with self.subTest(gate_exit=gate_exit):
+                (self.root / "gate.log").unlink(missing_ok=True)
                 self.release(gate_exit=gate_exit)
                 self.assertEqual(self.run_gate("main").returncode, want)
+                self.assertTrue((self.root / "gate.log").exists(), "the gate did not run")
 
     def test_a_cached_release_changed_since_its_download_is_refused(self):
         self.release()
         self.assertEqual(self.run_gate("main").returncode, 0)
-        cached = next((self.tmp / "cache" / "octoflow-gate").iterdir())
+        cached = next((self.tmp / "cache" / "octoflow-gate").glob("*/*.tar.gz"))
         cached.write_bytes(b"changed")
         r = self.run_gate("main")
         self.assertEqual(r.returncode, 2)
