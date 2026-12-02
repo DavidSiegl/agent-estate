@@ -1,5 +1,5 @@
 # The per-repo agent setup: docs/agents/ (imported into CLAUDE.md), the tracker, the
-# cross-review push gate and a quality gate (octoflow-ai's for Python, or the repo's own
+# cross-review push gate and a quality gate (octoflow-gate for Python, or the repo's own
 # for any language), run in CI (Jenkins or GitHub Actions) with optional auto-merge and
 # releases. README.md says how to apply and update it.
 
@@ -8,7 +8,7 @@ _subdirectory: template
 _min_copier_version: "9.6"
 
 # A repo-owned gate is the repo's from its first render: scripts/gate is a starter that
-# `copier update` never overwrites. octoflow-ai's gate stays the template's.
+# `copier update` never overwrites. The octoflow-gate one stays the template's.
 _skip_if_exists:
   - "{% if gate == 'own' %}scripts/gate{% endif %}"
 
@@ -59,7 +59,7 @@ gate:
   type: str
   help: The quality gate scripts/gate runs on a change
   choices:
-    octoflow-ai's, for a Python project run by uv: python
+    octoflow-gate, for a Python project run by uv: python
     The repo's own, for any language (a starter scripts/gate to fill in): own
     None: none
   default: "{{ 'python' if python_gate | default(false) else 'none' }}"

@@ -6,7 +6,7 @@ Jenkins credential it releases with, have no defaults.
 
 - **`copier.yml`, `template/`, `init/`**: a [Copier](https://copier.readthedocs.io/) template for the per-repo part:
   the issue tracker (`.scratch/` with optional ticket-sync, or GitHub Issues), the cross-review push gate, and, for a
-  project in any language, a quality gate as `scripts/gate` (octoflow-ai's for a uv Python project, else the repo's
+  project in any language, a quality gate as `scripts/gate` (octoflow-gate for a uv Python project, else the repo's
   own), run by Jenkins or GitHub Actions, with optional auto-merge and releases (`scripts/release`). `init/apply.py`
   does what isn't a template file: `.gitignore`, the `CLAUDE.md` import and `AGENTS.md` pointer, `pyproject.toml`, git config, labels. Its
   docstring lists every step.
@@ -59,12 +59,14 @@ behind `main`, and without that two pull requests that pass at the same moment c
 
 ## CI and auto-merge
 
-`gate` picks the quality gate: `python`, octoflow-ai's, for a uv-managed Python project; `own`, a starter
+`gate` picks the quality gate: `python`, octoflow-gate, for a uv-managed Python project; `own`, a starter
 `scripts/gate` whose header is the contract CI relies on (exit 0, 1 or 2 on a change since BASE), for the repo to fill
 with its own checks in any language; or `none`, which also leaves out CI. The `python` gate depends on a third
-party: its `scripts/gate` downloads `gate.py` from [DavidSiegl/octoflow-ai](https://github.com/DavidSiegl/octoflow-ai)
-at a pinned commit and checks it against a pinned SHA-256, so it runs only what that commit holds; choose `own` to
-depend on nothing outside the repo.
+party: its `scripts/gate` downloads a release of [DavidSiegl/octoflow-gate](https://github.com/DavidSiegl/octoflow-gate)
+at a pinned version and checks its tarball against a pinned SHA-256, so it runs only what that release holds; choose
+`own` to depend on nothing outside the repo. The release's `gate` is a Linux x86_64 binary and needs git 2.34 or later
+and a glibc no older than its build machine's: 2.39 for the pinned 0.16.4 (Debian 13, Ubuntu 24.04). On an older
+glibc, or another platform, `scripts/gate` exits 2, could not judge.
 
 With `ci` set, pull requests run `scripts/gate` in CI; with `automerge`, `.github/workflows/automerge.yml` merges one
 into `main` once CI passed on its head commit (the generated `docs/agents/README.md` says what holds one back). It
@@ -107,7 +109,8 @@ reasons):
   nothing merges. Keep the credential in the job's folder store, not the global one;
 - an **agent labelled `jenkins_agent_label`** (default `untrusted`) that holds nothing an agent should not have,
   restricted per node with the Job Restrictions plugin, with `git` and what `scripts/gate` needs on it (for
-  `gate: python`: `uv`, `curl`, `shellcheck` and `actionlint`), and also `gh` when `release` is on.
+  `gate: python`: `uv`, `curl`, `shellcheck` and `actionlint`, and the platform the release's `gate` runs on, above),
+  and also `gh` when `release` is on.
 - the **JUnit** plugin, 1.51 or later for the `junit` step's options (`skipMarkingBuildUnstable` came in 1.51), which
   shows the JUnit reports `scripts/gate` leaves (the Jenkinsfile's `post` names them), and with `jenkins_notify_email`
   set, the **Email Extension** plugin and a working mail server in Jenkins's configuration: the job then mails that

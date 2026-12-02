@@ -1,6 +1,6 @@
 # The rules scripts/gate judges a change by. Only findings on lines the change adds
 # since its base count, so what is already on main does not block. Taken from
-# octoflow-ai, whose docs/quality-gate.md says what each check is for.
+# octoflow-ai; octoflow-gate's docs/quality-gate.md says what each check is for.
 
 [tool.ruff.lint]
 # The defaults, plus bugbear, simplifications, pyupgrade, bandit's security checks,
