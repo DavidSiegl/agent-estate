@@ -40,8 +40,8 @@ at its root.
 
 ## Quality gate
 
-`scripts/gate [BASE]` runs the tests with coverage and octoflow-ai's `gate.py` over the change since BASE (default
-the branch `main`), writing `quality.md`. Run it before handing a branch to review; fix each issue it lists on changed
+`scripts/gate [BASE]` runs the tests with coverage and the pinned octoflow-gate release over the change since BASE
+(default the branch `main`), writing `quality.md` (and `quality.json`, the same report for programs). Run it before handing a branch to review; fix each issue it lists on changed
 lines, and fix or justify each finding to weigh. A change to docs alone (`docs/` and top-level Markdown) runs the
 gate's linters and no tests.
 {%- elif gate == 'own' %}

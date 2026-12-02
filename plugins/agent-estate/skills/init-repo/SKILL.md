@@ -25,7 +25,7 @@ read it rather than guessing what a run will touch. A repo that has the setup ca
    | `tracker` | `scratch` (files under `.scratch/`) or `github` (GitHub Issues) | `scratch` |
    | `ticket_sync` | mirror `.scratch/` tickets to GitHub issues: **publishes every open ticket** | ask; never assume yes |
    | `review_gate` | refuse Claude's pushes without a passing cross-review | yes |
-   | `gate` / `python_package` | the quality gate: `python` (octoflow-ai's, for a uv-managed Python project, measuring `python_package`), `own` (a starter `scripts/gate` the repo fills in, any language) or `none` | `python` for such a project, else `own` |
+   | `gate` / `python_package` | the quality gate: `python` (octoflow-gate, for a uv-managed Python project, measuring `python_package`), `own` (a starter `scripts/gate` the repo fills in, any language) or `none` | `python` for such a project, else `own` |
    | `ci` | where the gate runs on pull requests: `none`, `jenkins`, `github-actions` | ask; Jenkins needs a job the user sets up |
    | `jenkins_agent_label` / `jenkins_status_login` | the Jenkins agents allowed to build, and the App login whose status counts | `untrusted`; the login has no default: ask, as `<app-slug>[bot]` |
    | `jenkins_notify_email` | the address Jenkins mails on a build that did not pass and on the first passing one after it; empty sends none | ask; empty |

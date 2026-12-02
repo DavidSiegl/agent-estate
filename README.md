@@ -6,7 +6,7 @@ Jenkins credential it releases with, have no defaults.
 
 - **`copier.yml`, `template/`, `init/`**: a [Copier](https://copier.readthedocs.io/) template for the per-repo part:
   the issue tracker (`.scratch/` with optional ticket-sync, or GitHub Issues), the cross-review push gate, and, for a
-  project in any language, a quality gate as `scripts/gate` (octoflow-ai's for a uv Python project, else the repo's
+  project in any language, a quality gate as `scripts/gate` (octoflow-gate for a uv Python project, else the repo's
   own), run by Jenkins or GitHub Actions, with optional auto-merge and releases (`scripts/release`). `init/apply.py`
   does what isn't a template file: `.gitignore`, the `CLAUDE.md` import and `AGENTS.md` pointer, `pyproject.toml`, git config, labels. Its
   docstring lists every step.
@@ -59,12 +59,12 @@ behind `main`, and without that two pull requests that pass at the same moment c
 
 ## CI and auto-merge
 
-`gate` picks the quality gate: `python`, octoflow-ai's, for a uv-managed Python project; `own`, a starter
+`gate` picks the quality gate: `python`, octoflow-gate, for a uv-managed Python project; `own`, a starter
 `scripts/gate` whose header is the contract CI relies on (exit 0, 1 or 2 on a change since BASE), for the repo to fill
 with its own checks in any language; or `none`, which also leaves out CI. The `python` gate depends on a third
-party: its `scripts/gate` downloads `gate.py` from [DavidSiegl/octoflow-ai](https://github.com/DavidSiegl/octoflow-ai)
-at a pinned commit and checks it against a pinned SHA-256, so it runs only what that commit holds; choose `own` to
-depend on nothing outside the repo.
+party: its `scripts/gate` downloads a release of [DavidSiegl/octoflow-gate](https://github.com/DavidSiegl/octoflow-gate)
+at a pinned version and checks its tarball against a pinned SHA-256, so it runs only what that release holds; choose
+`own` to depend on nothing outside the repo. The release's `gate` is a Linux x86_64 binary.
 
 With `ci` set, pull requests run `scripts/gate` in CI; with `automerge`, `.github/workflows/automerge.yml` merges one
 into `main` once CI passed on its head commit (the generated `docs/agents/README.md` says what holds one back). It
