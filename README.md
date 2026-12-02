@@ -65,8 +65,8 @@ with its own checks in any language; or `none`, which also leaves out CI. The `p
 party: its `scripts/gate` downloads a release of [DavidSiegl/octoflow-gate](https://github.com/DavidSiegl/octoflow-gate)
 at a pinned version and checks its tarball against a pinned SHA-256, so it runs only what that release holds; choose
 `own` to depend on nothing outside the repo. The release's `gate` is a Linux x86_64 binary and needs git 2.34 or later
-and a glibc no older than its build machine's: 2.39 for the pinned 0.16.4 (Debian 13, Ubuntu 24.04). Elsewhere every
-run exits 2, could not judge.
+and a glibc no older than its build machine's: 2.39 for the pinned 0.16.4 (Debian 13, Ubuntu 24.04). On an older
+glibc, or another platform, `scripts/gate` exits 2, could not judge.
 
 With `ci` set, pull requests run `scripts/gate` in CI; with `automerge`, `.github/workflows/automerge.yml` merges one
 into `main` once CI passed on its head commit (the generated `docs/agents/README.md` says what holds one back). It

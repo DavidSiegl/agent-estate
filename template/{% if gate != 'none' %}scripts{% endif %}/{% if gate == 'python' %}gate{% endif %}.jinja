@@ -16,9 +16,9 @@
 # This script runs the tests and passes their reports, or on a change to docs alone a
 # report of no tests, so the gate never runs the `[[test]]` commands a gate.toml lists.
 # The template writes no gate.toml; a project's own other settings apply as they are. The
-# settings and the linters' rules are BASE's gate.toml and pyproject.toml, as octoflow-gate's README says a
-# CI passes main's (the tree's own only when BASE has neither), so a change to them first
-# applies to the changes after it. This script, pytest's and coverage's options and the tool
+# settings and the linters' rules are BASE's gate.toml and pyproject.toml, as
+# octoflow-gate's README says a CI passes main's (the tree's own only when BASE has
+# neither), so a change to them first applies to the changes after it. This script, pytest's and coverage's options and the tool
 # versions in uv.lock are the tree's, so a change can alter how it is itself judged;
 # auto-merge, where it is set up, trusts a pull request that far (the header of
 # .github/workflows/automerge.yml). What each check means is in
@@ -27,12 +27,13 @@
 # Exit status: 0 for GATE: OK, 1 for GATE: ERROR (quality.md says why), 2 when the change
 # could not be judged: this script failing before the gate runs (no download, a hash
 # mismatch, pytest unable to run the tests, BASE not a commit), or the gate exiting with
-# anything but 0 or 1 (its own 2, an interrupt's 130, a crash). A failing test does not
+# anything but 0 or 1 (its own 2, an interrupt's 130, a crash), or with 1 but no quality.md
+# (the dynamic loader's 1 where the machine's glibc is older than the release needs). A failing test does not
 # stop the run; the gate reports it.
 #
 # The release tarball is downloaded once per pin, version and SHA-256, into
-# $XDG_CACHE_HOME/octoflow-gate/<version>/<sha256>.tar.gz, and each run checks it against the pinned SHA-256 and
-# unpacks it afresh after the tests, so a test cannot leave a changed gate for later runs.
+# $XDG_CACHE_HOME/octoflow-gate/<version>/<sha256>.tar.gz, and each run checks it against
+# the pinned SHA-256 and unpacks it afresh after the tests, so a test cannot leave a changed gate for later runs.
 # Within a run the tests, running as the same user, can still reach the gate's tools;
 # agent-estate's docs/adr/0001-pull-request-tests-can-reach-the-gate.md says why that is
 # accepted. To move to a newer gate, change both pins to a release's version and the
@@ -137,6 +138,8 @@ done
 trap - ERR
 status=0
 uv run "$work/gate/gate" --base "$base" "${settings[@]}" "${reports[@]}" --out quality.md || status=$?
-# The gate's own 2 and 130, and a crash, are all "could not judge" to this script's callers.
-((status <= 1)) || status=2
+# Only a 1 with a quality.md is the gate's verdict; the rest is "could not judge" (the header).
+if ((status > 1)) || { ((status == 1)) && [[ ! -f quality.md ]]; }; then
+	status=2
+fi
 exit "$status"

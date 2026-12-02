@@ -48,14 +48,16 @@ class Gate(unittest.TestCase):
         curl.write_text("#!/bin/sh\necho 'curl: offline' >&2\nexit 22\n")
         curl.chmod(0o755)
 
-    def release(self, gate_exit=0, sha256=None):
+    def release(self, gate_exit=0, sha256=None, report=True):
         """Pin the gate to a fake release, which `curl` serves, and put a `uv` on PATH that
         runs what it is given, but for pytest, which it fakes by writing both reports. The
-        release's gate logs to gate.log its arguments, then the settings directory's files."""
+        release's gate logs to gate.log its arguments, then the settings directory's files,
+        writes quality.md unless `report` is false, and exits with `gate_exit`."""
         gate = (f"#!/bin/sh\necho \"$*\" > gate.log\n"
                 f"for a; do case $a in */gate.toml) ls \"$(dirname \"$a\")\" >> gate.log;"
                 f" cat \"$(dirname \"$a\")\"/* >> gate.log;; esac; done\n"
-                f"echo 'GATE: OK' > quality.md\nexit {gate_exit}\n").encode()
+                + ("echo 'GATE: OK' > quality.md\n" if report else "")
+                + f"exit {gate_exit}\n").encode()
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             info = tarfile.TarInfo("gate")
@@ -148,6 +150,11 @@ class Gate(unittest.TestCase):
                 self.release(gate_exit=gate_exit)
                 self.assertEqual(self.run_gate("main").returncode, want)
                 self.assertTrue((self.root / "gate.log").exists(), "the gate did not run")
+
+    def test_a_gate_exiting_1_without_quality_md_could_not_judge(self):
+        # As the dynamic loader does where the machine's glibc is older than the release's.
+        self.release(gate_exit=1, report=False)
+        self.assertEqual(self.run_gate("main").returncode, 2)
 
     def test_a_cached_release_changed_since_its_download_is_refused(self):
         self.release()
