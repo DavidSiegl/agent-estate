@@ -295,8 +295,8 @@ else it lets happen, which a correctness pass rarely asks.
 
 **When it is due.** An audit is due for a record that has an `Audit:` line, or
 any `Stakes:` line other than `Stakes: normal` or `Stakes: low` with at most one
-parenthesised reason that does not mention `high` (a raise written below the
-original or into it counts), or none; the gate holds such a
+parenthesised reason, or any line starting with the word Stakes that mentions
+`high` (a raise written below the original or into it counts), or none; the gate holds such a
 record to `Audit: pass`, so a forgotten line refuses the push rather than
 skipping the audit. Role 1 writes `Audit: requested` when `Stakes:` is `high`,
 when a ticket the record names carries `Security audit: yes`, or when the user
@@ -379,8 +379,9 @@ and sets `pass`. A commit that touches code makes it an ordinary round.
 **Rounds run until the record passes.** However many it takes, the implementing
 session adjudicates and launches the next round on its own, without asking the
 user, until a round leaves no `blocking` or `should-fix` finding open; a closing
-round then settles any nits. A later round records new findings only at the
-severity the Stakes table allows, so each round can only narrow what is left.
+round then settles any nits. Each later round reads only the last fix, so its
+cost follows the size of that fix rather than the branch's; a fix can still
+open findings of its own, which the next round records.
 
 ## The gate
 

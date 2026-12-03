@@ -5,8 +5,9 @@ Refuses a push, from a repo that opted into cross-session review, that would
 update a ref to a commit no reviewer has recorded `Verdict: pass` for, except a
 tag on a commit already on the remote's default branch (below). A record that
 carries an `Audit:` line, the security auditor's, or stakes other than
-normal or low (a Stakes line the gate cannot read counts as high), passes only when that line reads `pass <sha>` for the
-same commit as `Head:` (the cross-review skill, "Security audit"). Such a
+normal or low (a Stakes line the gate cannot read counts as high), passes
+only when that line reads `pass <sha>` for the same commit as `Head:` (the
+cross-review skill, "Security audit"). Such a
 record whose audit has not passed also vetoes its `Head:`, so a second record
 for the same commit without the audit cannot pass it. git
 hands this hook every ref the push updates, so what is checked is exactly what
@@ -84,18 +85,19 @@ def low_stakes(text: str) -> bool:
     """Whether the record text says its stakes are normal or low, which needs no audit.
 
     A Stakes line is one whose first word is Stakes followed by a colon, in any
-    case and whatever wraps it (`**Stakes:**`, a leading space, a bullet); prose
-    that only starts with the word is not one. True only when the record has a
-    Stakes line and every one reads `Stakes: normal` or `Stakes: low`, optionally
-    followed by one parenthesised reason, and none mentions `high`. Anything
-    else, a raise written below the original or into it included, is taken as
-    high: an audit skipped by a line the gate misread is the failure that
-    matters."""
-    lines = re.findall(r"^[^\w\n]*stakes[^\w\n:]*:.*$", text, re.M | re.I)
-    return bool(lines) and all(
-        re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(?:\([^()\n]*\))?[ \t\r]*", line, re.I)
-        and not re.search(r"\bhigh\b", line, re.I)
-        for line in lines)
+    case and whatever wraps it (`**Stakes:**`, a leading space, a bullet). True
+    only when the record has a Stakes line, every one reads `Stakes: normal` or
+    `Stakes: low` optionally followed by one parenthesised reason, and no line
+    whose first word is Stakes, colon or not, mentions `high`. Anything else, a
+    raise written below the original or into it included, is taken as high: an
+    audit skipped by a line the gate misread is the failure that matters. Prose
+    that starts with the word and does not mention high is ignored."""
+    starts = re.findall(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I)
+    lines = [line for line in starts if re.match(r"(?:[^\w\n]|_)*stakes[^\w\n:]*:", line, re.I)]
+    return (bool(lines)
+            and all(re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(?:\([^()\n]*\))?[ \t\r]*", line, re.I)
+                    for line in lines)
+            and not any(re.search(r"\bhigh\b", line, re.I) for line in starts))
 
 
 def records(reviews: list[str]) -> tuple[list[str], list[str], list[str]]:

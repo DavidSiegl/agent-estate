@@ -115,6 +115,10 @@ printf -- '---\nStakes: normal (x)\nHead: %s\nVerdict: pass\n\nStakes table bar,
     > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:stakes-prose
 g -C "$R" push -q origin :stakes-prose
+# A raise written without the colon still wants the audit.
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n**Stakes** -> high (raised)\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-no-colon
 # A record whose due audit has not passed vetoes its head, however many others pass it.
 printf 'Head: %s\nVerdict: pass\nAudit: findings %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
