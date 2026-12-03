@@ -293,7 +293,8 @@ The reviewer looks at whether the code does what was asked; the auditor at what
 else it lets happen, which a correctness pass rarely asks.
 
 **When it is due.** An audit is due for a record that has an `Audit:` line, or
-whose `Stakes:` line does not read `normal` or `low`; the gate holds such a
+any `Stakes:` line that does not read exactly `Stakes: normal` or `Stakes: low`
+(a raise written below the original counts), or none; the gate holds such a
 record to `Audit: pass`, so a forgotten line refuses the push rather than
 skipping the audit. Role 1 writes `Audit: requested` when `Stakes:` is `high`,
 when a ticket the record names carries `Security audit: yes`, or when the user

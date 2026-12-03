@@ -92,6 +92,17 @@ check 1 "$R" origin b:no-stakes
 printf 'Stakes: Low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:low-capital
 g -C "$R" push -q origin :low-capital
+# Every Stakes line counts: a later raise, a combined or a run-on value all want the audit.
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n## Round 2\n\nStakes: high (raised)\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-below
+printf 'Stakes: high (x)\nHead: %s\nVerdict: pass\n\n## Files\n\nStakes: low (x)\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:low-below
+printf 'Stakes: normal, raised to high (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-in-place
+printf 'Stakes: low-ish (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:low-ish
 # A record whose due audit has not passed vetoes its head, however many others pass it.
 printf 'Head: %s\nVerdict: pass\nAudit: findings %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
