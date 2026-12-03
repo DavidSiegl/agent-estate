@@ -48,12 +48,13 @@ class Gate(unittest.TestCase):
         curl.write_text("#!/bin/sh\necho 'curl: offline' >&2\nexit 22\n")
         curl.chmod(0o755)
 
-    def release(self, gate_exit=0, sha256=None, report=True):
+    def release(self, gate_exit=0, sha256=None, report=True, lock_current=True):
         """Pin the gate to a fake release, which `curl` serves, and put a `uv` on PATH that
-        finds uv.lock current and runs what it is given, but for pytest, which it fakes by
-        writing both reports. The
-        release's gate logs to gate.log its arguments, then the settings directory's files,
-        writes quality.md unless `report` is false, and exits with `gate_exit`."""
+        runs what it is given, but for pytest, which it fakes by writing both reports, and
+        for `lock --check`, which passes when `lock_current` and otherwise fails as uv
+        does on a stale uv.lock. The release's gate logs to gate.log its arguments, then
+        the settings directory's files, writes quality.md unless `report` is false, and
+        exits with `gate_exit`."""
         gate = (f"#!/bin/sh\necho \"$*\" > gate.log\n"
                 f"for a; do case $a in */gate.toml) ls \"$(dirname \"$a\")\" >> gate.log;"
                 f" cat \"$(dirname \"$a\")\"/* >> gate.log;; esac; done\n"
@@ -69,8 +70,9 @@ class Gate(unittest.TestCase):
         pin = sha256 or hashlib.sha256(buf.getvalue()).hexdigest()
         self.gate.write_text(re.sub(r"(?m)^gate_sha256=.*$", f"gate_sha256={pin}", self.gate.read_text()))
         self.write_bin("curl", f'#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\ncp "{tarball}" "$2"\n')
+        lock_check = "exit 0" if lock_current else 'echo "error: The lockfile needs to be updated" >&2; exit 1'
         self.write_bin("uv", "#!/bin/sh\n"
-                       'case "$1 $2" in "lock --check") exit 0;; esac\nshift\n'
+                       f'case "$1 $2" in "lock --check") {lock_check};; esac\nshift\n'
                        "case $1 in pytest) touch test-results.xml coverage.xml; exit 0;; esac\n"
                        'exec "$@"\n')
 
@@ -122,15 +124,11 @@ class Gate(unittest.TestCase):
         self.assertIn("gate.toml\npyproject.toml\nrules = 'main'\n", log)
 
     def test_a_uv_lock_out_of_date_fails_as_could_not_judge(self):
-        self.release()
-        # uv as it is with a stale uv.lock: `lock --check` exits 1, and `run` re-locks and runs.
-        self.write_bin("uv", "#!/bin/sh\n"
-                       'case "$1 $2" in "lock --check") echo "error: The lockfile needs to be updated" >&2; exit 1;; esac\n'
-                       "shift\ncase $1 in pytest) touch test-results.xml coverage.xml; exit 0;; esac\n"
-                       'exec "$@"\n')
+        self.release(lock_current=False)
         r = self.run_gate("main")
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("gate: uv.lock is out of date with pyproject.toml", r.stderr)
+        self.assertIn("The lockfile needs to be updated", r.stderr)
+        self.assertIn("gate: uv lock --check failed", r.stderr)
         self.assertFalse((self.root / "gate.log").exists())
 
     def test_a_change_to_docs_alone_passes_a_report_of_no_tests(self):
