@@ -4,8 +4,9 @@
 Refuses a push, from a repo that opted into cross-session review, that would
 update a ref to a commit no reviewer has recorded `Verdict: pass` for, except a
 tag on a commit already on the remote's default branch (below). A record that
-carries an `Audit:` line, the security auditor's, or `Stakes: high`, which
-always wants an audit, passes only when that line reads `pass <sha>` for the
+carries an `Audit:` line, the security auditor's, or any `Stakes:` but a
+plain `normal` or `low` (high stakes always want an audit, and a line the gate
+cannot read is taken as high), passes only when that line reads `pass <sha>` for the
 same commit as `Head:` (the cross-review skill, "Security audit"). Such a
 record whose audit has not passed also vetoes its `Head:`, so a second record
 for the same commit without the audit cannot pass it. git
@@ -86,7 +87,8 @@ def records(reviews: list[str]) -> tuple[list[str], list[str], list[str]]:
     summary of every record read.
 
     A record passes its head with `Verdict: pass` and, when an audit is due
-    (it has an `Audit:` line, or `Stakes: high`), `Audit: pass` for the same
+    (it has an `Audit:` line, or no `Stakes:` line reading `normal` or `low`,
+    in any case), `Audit: pass` for the same
     sha as `Head:`. A record whose audit is due and has not passed names its
     head in the second list, whatever its verdict."""
     passed, unaudited, summary = [], [], []
@@ -100,14 +102,14 @@ def records(reviews: list[str]) -> tuple[list[str], list[str], list[str]]:
             head = re.search(r"^Head:[ \t]*([0-9a-f]{7,40})", text, re.M)
             verdict, head = verdict and verdict.group(1), head and head.group(1)
             audit = re.search(r"^Audit:[ \t]*([a-z-]*)[ \t]*([0-9a-f]{7,40})?", text, re.M)
-            due = audit is not None or re.search(r"^Stakes:[ \t]*high\b", text, re.M) is not None
+            due = audit is not None or not re.search(r"^Stakes:[ \t]*(normal|low)\b", text, re.M | re.I)
             audited = (audit is not None and audit.group(1) == "pass" and audit.group(2) is not None
                        and head is not None and same_commit(audit.group(2), head))
             line = f"  {os.path.join(d, name)} — Verdict: {verdict or 'unset'}, Head: {head or 'unset'}"
             if audit:
                 line += f", Audit: {audit.group(1) or 'unset'} {audit.group(2) or ''}".rstrip()
             elif due:
-                line += ", Audit: missing (Stakes: high)"
+                line += ", Audit: missing (Stakes not normal or low)"
             summary.append(line)
             if head and due and not audited:
                 unaudited.append(head)
@@ -163,7 +165,7 @@ def message(refusal: Refusal) -> str:
     reviews = refusal.reviews
     lines = [f"Review gate: no review record carries `Verdict: pass` for {', '.join(refusal.unreviewed)}, "
              f"pushed from {refusal.root}, with `Audit: pass` for the same sha where an audit is due (an Audit "
-             "line, or Stakes: high), and none whose due audit has not passed.",
+             "line, or Stakes not normal or low), and none whose due audit has not passed.",
              ""]
     lines += ["Records read:", *refusal.summary] if refusal.summary else ["There are no records at all."]
     lines += [

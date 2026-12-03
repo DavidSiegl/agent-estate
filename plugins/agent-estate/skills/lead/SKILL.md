@@ -27,7 +27,7 @@ lead reads *states*, not work, so it lasts the whole feature.
 | Role | Runs as | Produces | Validates | May write |
 |---|---|---|---|---|
 | **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Dispatch:`, rulings, `Accepted:` | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/`, and `Ruling (L):` lines on a review record — never code |
-| **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's `Base`/`Stakes`/`Files`/`Tickets`/`Audit: requested` |
+| **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's lines `cross-review` Role 1 fills in |
 | **Reviewer** (R) | `claude -p`, `cross-review` Role 2 | findings, `Head:`, `Verdict:` | the diff, against the ticket | `.scratch/reviews/**` |
 | **Auditor** (A) | `claude -p`, `cross-review`'s "Security audit" | `S` findings, `Audit:` | the diff, for what it lets an attacker do | `.scratch/reviews/**` |
 
@@ -172,7 +172,8 @@ reviewer's: `is_error`, a usage limit, `$LOG.err`. Then read the ticket's
   running meanwhile.
 - **A record is open**, the one `grep -l "^Branch: $BR\$" "$MAIN"/.scratch/reviews/*.md`
   finds, with `Base:` filled in: launch the
-  reviewer, and the auditor when the record says `Audit: requested`, with
+  reviewer, and the auditor when an audit is due (`cross-review`'s "Security
+  audit" says when), with
   `cross-review`'s Role 1 lines, `ROOT` being the worktree and `REVIEWS` the main
   checkout's.
 - **Neither** (the run stopped half way): resume it once with "continue the
@@ -201,8 +202,8 @@ that holds:
 - **Either says `findings`**: resume the implementer with
   `/lead adjudicate <record>`; it adjudicates the reviewer's and the auditor's
   findings together.
-- **`Verdict: pass`, and `Audit: pass` for the same sha where the record has an
-  `Audit:` line**: go to L6.
+- **`Verdict: pass`, and `Audit: pass` for the same sha where an audit is due**:
+  go to L6.
 
 Every round past the third goes to the user first, as `cross-review` says.
 
@@ -301,7 +302,7 @@ so the implementer leaving `spec.md` alone rests on this skill's instruction
 
 - `## Challenge` exists, with an explicit `none` or a resolved `needs-info`.
 - The record carries `Verdict: pass` for the head sha, written by R, and
-  `Audit: pass` for the same sha where it has an `Audit:` line, written by A.
+  `Audit: pass` for the same sha where an audit is due, written by A.
 - Every `escalated` finding has a `Ruling (L):` that cites a line.
 - `Accepted: yes` names the same head sha, written by L from running the
   criteria, not from the diff or the implementer's report.

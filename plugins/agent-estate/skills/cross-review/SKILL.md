@@ -56,9 +56,8 @@ directory is the shape; copy it rather than retyping it.
 | `Audit:` | implementer writes `requested`; **auditor** the rest | only when a security audit is due (see "Security audit"): `requested` / `findings <sha>` / `pass <sha>` / `blocked <sha>`, the sha the audit read |
 
 `Verdict: pass` means every finding is dispositioned, not that none were raised;
-the same holds for `Audit: pass`. A record without an `Audit:` line needs no
-audit. With one, the gate wants both `Verdict: pass` and `Audit: pass` for the
-same sha.
+the same holds for `Audit: pass`. Where an audit is due (see "Security
+audit"), the gate wants both `Verdict: pass` and `Audit: pass` for the same sha.
 
 ## Stakes and severity
 
@@ -132,7 +131,7 @@ Run it with `run_in_background: true`, so the harness wakes you when it exits,
 and with the sandbox disabled: the nested CLI needs the API and its own
 `~/.claude` state. A review takes several minutes, longer at `high` stakes.
 
-When the record carries `Audit: requested`, launch the auditor alongside it, in
+When an audit is due (see "Security audit"), launch the auditor alongside it, in
 a second background run of the same line with `audit` before the record path and
 its own log:
 
@@ -275,8 +274,7 @@ the paths and the base.
 When a ticket has an `## Acceptance` section (the `lead` skill's), add to that
 prompt: for each `A<n>`, name the test in the diff that covers it. A criterion
 with no covering test is a finding, `A3 has no covering test`, at the severity of
-the behaviour it leaves unverified. Write the mapping into the round as a line
-`Acceptance: A1 <test>, A2 <test>, …`.
+the behaviour it leaves unverified.
 
 ### Should the reviewer run a different model?
 
@@ -294,16 +292,18 @@ attacker, or a leaked credential, could do with it that they could not before.
 The reviewer looks at whether the code does what was asked; the auditor at what
 else it lets happen, which a correctness pass rarely asks.
 
-**When it is due.** Role 1 writes `Audit: requested` when `Stakes:` is `high`,
+**When it is due.** An audit is due for a record that has an `Audit:` line, or
+whose `Stakes:` line does not read `normal` or `low`; the gate holds such a
+record to `Audit: pass`, so a forgotten line refuses the push rather than
+skipping the audit. Role 1 writes `Audit: requested` when `Stakes:` is `high`,
 when a ticket the record names carries `Security audit: yes`, or when the user
 asks for one. If the reviewer raises the stakes to `high`, the next round adds
-the line. Once on a record, it stays for every later round. The gate holds a
-`Stakes: high` record without the line to the same rule as one with it, so a
-forgotten line refuses the push rather than skipping the audit.
+the line. Once on a record, it stays for every later round.
 
 **As the auditor** (`/cross-review audit <record>`), read the record, its
-tickets and `git diff <Base>..<HEAD>` (in a later round, the range Rounds
-gives), and nothing about why the change was made:
+tickets and `git diff <Base>..<HEAD>` (in a later round whose previous `Audit:`
+line names a sha, the range Rounds gives), and nothing about why the change was
+made:
 
 1. Check `Base` resolves and note the `HEAD` you audit, as the reviewer does.
 2. Walk the diff for each of these that it touches, and say in the
@@ -353,10 +353,11 @@ both positions and let them call it. That is the case the record exists for.
 Fixing findings moves `HEAD`, and the gate compares against the sha that was
 reviewed. So a fix means another round: append `## Round N` to the record, launch
 a fresh reviewer on it the same way as Role 1, and let it update `Head` and
-`Verdict`. A record with an `Audit:` line gets a fresh auditor in every round
+`Verdict`. A record whose audit is due gets a fresh auditor in every round
 too, which checks its own findings' dispositions, then audits the fix range,
 `<sha on the previous Audit: line>..<new HEAD sha>`, in place of the whole
-branch, and writes `Audit:` for the new head.
+branch (when that line names no sha, no auditor has read the branch yet, and
+it reads `<Base>..<new HEAD sha>`), and writes `Audit:` for the new head.
 
 **A later round reviews the fix, not the branch again.** The reviewer checks that
 each disposition holds at the new head, then reviews the diff since the last
@@ -382,8 +383,9 @@ towards the three.
 
 `${CLAUDE_PLUGIN_ROOT}/hooks/git/pre-push` refuses a push, from a repo with a
 `.scratch/reviews/` directory, that would update a ref to a commit no record
-carries `Verdict: pass` for, and, where that record has an `Audit:` line,
-`Audit: pass` for the same sha. A tag on a commit already on the remote's default
+carries `Verdict: pass` for, and, where that record's audit is due,
+`Audit: pass` for the same sha; a record whose due audit has not passed refuses
+its head whatever other records say. A tag on a commit already on the remote's default
 branch is exempt, so a release tag on the merge GitHub made needs no record; the
 hook's docstring has the conditions. It is a git hook, so it sees exactly the refs git
 is about to update, however the command was written. Only Claude's commands run
@@ -410,8 +412,8 @@ cannot ship.
 
 - The record has a `Head` matching the sha under discussion, and a `Verdict`.
 - The implementing session wrote neither of those lines.
-- A record with an `Audit:` line reads `Audit: pass` for that same sha, written
-  by the auditor.
+- A record whose audit is due reads `Audit: pass` for that same sha, written by
+  the auditor.
 - The record has a `Stakes` line, and every finding a severity.
 - Every finding has a disposition, and every `rejected` has a counter-fact.
 - No round past the third ran without the user choosing it.

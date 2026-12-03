@@ -20,8 +20,8 @@ g -C "$T/repo" worktree add "$T/repo-wt" b
 g init -q -b main "$T/plain" && g -C "$T/plain" commit --allow-empty -m p && g -C "$T/plain" remote add origin "$T/remote.git"
 M=$(git -C "$T/repo" rev-parse main); B=$(git -C "$T/repo" rev-parse b)
 mkdir -p "$T/repo/.scratch/reviews"
-printf 'Head: %s\nVerdict: pass\n' "$M" > "$T/repo/.scratch/reviews/01-main.md"
-printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$M" > "$T/repo/.scratch/reviews/01-main.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 
 fail=0
 # expected exit (0 pushed, 1 refused), directory, push arguments; REVIEW_GATE
@@ -53,7 +53,7 @@ check 0 "$R" origin b:unreadable
 chmod 644 "$T/repo/.scratch/reviews/02-b.md"
 g -C "$R" push -q origin :unreadable
 
-printf 'Head: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$W" -u origin b
 check 0 "$R" origin v1
 # A worktree with a .scratch/reviews of its own still reads the main checkout's.
@@ -61,7 +61,7 @@ mkdir -p "$W/.scratch/reviews"
 check 0 "$W" origin b:wt
 # Off the remote again, so that the record alone decides (see below for a commit it has).
 g -C "$R" push -q origin :b :wt
-printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 1 "$W" origin b:wt2
 
 # A record with an Audit line passes only when the audit passed for the reviewed head.
@@ -82,12 +82,22 @@ check 1 "$R" origin b:high-unaudited
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:normal
 g -C "$R" push -q origin :normal
+# A Stakes line the gate cannot read as normal or low, or none, is taken as high.
+printf 'Stakes: High (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:high-capital
+printf '**Stakes:** low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:stakes-bold
+printf 'Head: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:no-stakes
+printf 'Stakes: Low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:low-capital
+g -C "$R" push -q origin :low-capital
 # A record whose due audit has not passed vetoes its head, however many others pass it.
 printf 'Head: %s\nVerdict: pass\nAudit: findings %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
-printf 'Head: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
 check 1 "$R" origin b:vetoed
 rm "$T/repo/.scratch/reviews/03-b-again.md"
-printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 
 # A tag on a commit already on the remote's default branch (refs/remotes/origin/HEAD) needs no
 # record: a release tag on the merge GitHub made. Not a branch to that commit, not a tag on a
