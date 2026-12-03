@@ -2,6 +2,8 @@
 
 Status: needs-triage
 Blocked by: <NN, NN | none>
+Security audit: <yes | no>
+Dispatch: none
 Accepted: not yet
 
 ## Why
@@ -14,7 +16,7 @@ Accepted: not yet
 
 ## Acceptance
 
-<written by P before the implementer is launched; frozen after. Each one is
+<written by the lead before the implementer is launched; frozen after. Each one is
 observable without reading the code.>
 
 A1. Given <state>, when <action>, then <observable result>.
@@ -37,4 +39,4 @@ none — checked A1–An against <file:line, file:line>
 ## Comments
 
 <conversation, in order: which test covers which A<n>; rulings as
-`Ruling (P): …`; rounds as `## Round N`; acceptance observations>
+`Ruling (L): …`; rounds as `## Round N`; acceptance observations>
