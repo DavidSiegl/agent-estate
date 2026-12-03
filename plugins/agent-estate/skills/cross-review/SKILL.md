@@ -1,6 +1,6 @@
 ---
 name: cross-review
-description: Run a branch past a reviewer that is a different Claude session, and record the verdict where it survives a /clear — opening a review record, running the reviewer from a fresh context, and adjudicating its findings. Use before pushing a dev branch, when the review gate refuses a push, when asked to review work another session implemented, or when a review record under `.scratch/reviews/` needs a verdict. Distinct from the review passes themselves (`/code-review` and spec conformance); this is who runs them and what closes them.
+description: Run a branch past a reviewer that is a different Claude session, and past a security auditor on high stakes or when asked, and record the verdicts where they survive a /clear — opening a review record, running reviewer and auditor from fresh contexts, and adjudicating their findings. Use before pushing a dev branch, when the review gate refuses a push, when asked to review work another session implemented, or when a review record under `.scratch/reviews/` needs a verdict. Distinct from the review passes themselves (`/code-review` and spec conformance); this is who runs them and what closes them.
 ---
 
 # Cross-session review
@@ -53,8 +53,12 @@ directory is the shape; copy it rather than retyping it.
 | `Verdict:` | **reviewer** | `requested` / `findings` / `pass` / `blocked` |
 | `Reviewer:` | reviewer | model and date — this is the cross in cross-validation |
 | `Passes:` | reviewer | which passes ran, and which did not |
+| `Audit:` | implementer writes `requested`; **auditor** the rest | only when a security audit is due (see "Security audit"): `requested` / `findings <sha>` / `pass <sha>` / `blocked <sha>`, the sha the audit read |
 
-`Verdict: pass` means every finding is dispositioned, not that none were raised.
+`Verdict: pass` means every finding is dispositioned, not that none were raised;
+the same holds for `Audit: pass`. A record without an `Audit:` line needs no
+audit. With one, the gate wants both `Verdict: pass` and `Audit: pass` for the
+same sha.
 
 ## Stakes and severity
 
@@ -106,7 +110,8 @@ A session whose cwd is the parent of several repos is not in a repo at all.
 `git rev-parse` fails there, and the record belongs under whichever repo the
 branch lives in, not beside them.
 
-Fill in `Base`, `Stakes`, `Files`, `Tickets`, and nothing else. **Facts only — no summary
+Fill in `Base`, `Stakes`, `Files`, `Tickets`, `Audit: requested` when a
+security audit is due (see "Security audit"), and nothing else. **Facts only — no summary
 of what you did or why.** The framing is precisely what the isolation exists to
 keep out, because this record is all the reviewer gets.
 
@@ -125,6 +130,22 @@ cd "$ROOT" && claude -p "/cross-review $REVIEWS/NN-<slug>.md" \
 Run it with `run_in_background: true`, so the harness wakes you when it exits,
 and with the sandbox disabled: the nested CLI needs the API and its own
 `~/.claude` state. A review takes several minutes, longer at `high` stakes.
+
+When the record carries `Audit: requested`, launch the auditor alongside it, in
+a second background run of the same line with `audit` before the record path and
+its own log:
+
+```bash
+cd "$ROOT" && claude -p "/cross-review audit $REVIEWS/NN-<slug>.md" \
+  --output-format stream-json --verbose \
+  --allowedTools Read Grep Glob Bash Skill Agent Task "Edit(/$REVIEWS/**)" \
+  > "$LOG.audit" 2> "$LOG.audit.err"
+```
+
+The two write different lines and sections of one record, so they can run at
+once; an edit refused because the other changed the file is retried after a
+re-read. Check the auditor's log and its `Audit:` sha as below, the same way as
+the reviewer's `Head:`.
 
 Details in that line, each of which fails loudly if you get it wrong:
 
@@ -202,13 +223,18 @@ jq -nr '[inputs | select(.type=="agent_end")] | last | .messages[-1] | "\(.stopR
 in the record is not the sha you asked for. `--tools` is the allowlist, but pi
 has no per-path rule like `Edit(/$REVIEWS/**)`: the reviewer's read-only rule
 rests on this skill's instruction alone. `--model <provider/id>` picks the
-reviewer's model.
+reviewer's model. The auditor is the same run with `audit` before the record
+path and its own log.
 
 ## Role 2 — review (a separate session)
 
-Given a record path, you are the reviewer. You did not write this code and you
-must not go looking for the reasoning behind it: read the record, the ticket it
-names, and the diff. Nothing else.
+Given a record path alone, you are the reviewer; given `audit` and a record
+path, you are the auditor, and "Security audit" below is your role instead.
+
+As the reviewer, you did not write this code and you must not go looking for
+the reasoning behind it: read the record, the ticket it names, and the diff.
+Nothing else. The `Audit:` line and the `## Security audit` section are the
+auditor's.
 
 1. Verify the record's `Base` still resolves and that `HEAD` is what you are
    about to review. Note both in the record.
@@ -245,6 +271,13 @@ the paths and the base.
 > changed code no requirement asked for. Do not judge whether the code is
 > correct — only whether it is what was specified. Read-only.
 
+When a ticket has an `## Acceptance` section (the `lead` skill's), add to that
+prompt: for each `A<n>`, name the test in the diff that covers it. A criterion
+with no covering test is a finding, `A3 has no covering test`, at the severity of
+the behaviour it leaves unverified. Write the mapping into the round as a line
+`Acceptance: A1 <test>, A2 <test>, …`: the lead accepts a criterion by running
+the test named there.
+
 ### Should the reviewer run a different model?
 
 Model diversity decorrelates blind spots, which is the point of the exercise. It
@@ -254,9 +287,51 @@ fresh context, and switch models when the diff is small and the blast radius is
 a production database — `--model sonnet` on the launch line above. Either way
 `Reviewer:` records which it was.
 
+## Security audit
+
+A second, separate session that reads the same diff for one thing only: what an
+attacker, or a leaked credential, could do with it that they could not before.
+The reviewer looks at whether the code does what was asked; the auditor at what
+else it lets happen, which a correctness pass rarely asks.
+
+**When it is due.** Role 1 writes `Audit: requested` when `Stakes:` is `high`,
+when a ticket the record names carries `Security audit: yes`, or when the user
+asks for one. If the reviewer raises the stakes to `high`, the next round adds
+the line. Once on a record, it stays for every later round.
+
+**As the auditor** (`/cross-review audit <record>`), read the record, its
+tickets and `git diff <Base>..<HEAD>`, and nothing about why the change was
+made:
+
+1. Check `Base` resolves and note the `HEAD` you audit, as the reviewer does.
+2. Walk the diff for each of these that it touches, and say in the
+   `## Security audit` section which applied and which did not:
+   - untrusted input (a request, a file, an issue body, an environment value)
+     reaching a shell, query, path, template, deserializer or eval;
+   - an authentication or authorization check added, moved, loosened or removed;
+   - secrets: committed, logged, put in an environment a less trusted process
+     reads, or given a wider scope than the job needs;
+   - permissions and exposure: file modes, privileged or root containers, a port
+     or listener opened, a firewall or network rule changed;
+   - supply chain: a new dependency, an action or image not pinned to a digest,
+     a download run without a checksum;
+   - TLS or signature verification turned off, weak crypto, a security check
+     that now fails open.
+3. Confirm each finding against the file. Record it under `## Security audit`
+   as `S1`, `S2`, … in the findings' shape (severity, `file:line`, `Pass:
+   security-audit`, `Disposition: open`), where `Failure:` names who the
+   attacker is, what they control, and what they gain.
+4. Set `Audit:` to `findings`, `pass` or `blocked`, followed by the sha audited.
+   The rest of the record — `Head:`, `Verdict:`, `Passes:` and the `Round N`
+   findings — is the reviewer's.
+
+The auditor is read-only, exactly as the reviewer is. Severity follows the same
+scale: a hole an attacker in the spec's threat model can reach is `blocking`,
+one needing access they should not have is `should-fix`, hardening is `nit`.
+
 ## Role 3 — adjudicate (back in the implementing session)
 
-Every finding ends in exactly one of these, written on the record:
+Every finding, the auditor's included, ends in exactly one of these, written on the record:
 
 | Disposition | What it requires |
 |---|---|
@@ -276,7 +351,9 @@ both positions and let them call it. That is the case the record exists for.
 Fixing findings moves `HEAD`, and the gate compares against the sha that was
 reviewed. So a fix means another round: append `## Round N` to the record, launch
 a fresh reviewer on it the same way as Role 1, and let it update `Head` and
-`Verdict`.
+`Verdict`. A record with an `Audit:` line gets a fresh auditor in every round
+too, which checks its own findings' dispositions, audits the fix range, and
+writes `Audit:` for the new head.
 
 **A later round reviews the fix, not the branch again.** The reviewer checks that
 each disposition holds at the new head, then reviews the diff since the last
@@ -302,7 +379,8 @@ towards the three.
 
 `${CLAUDE_PLUGIN_ROOT}/hooks/git/pre-push` refuses a push, from a repo with a
 `.scratch/reviews/` directory, that would update a ref to a commit no record
-carries `Verdict: pass` for. A tag on a commit already on the remote's default
+carries `Verdict: pass` for, and, where that record has an `Audit:` line,
+`Audit: pass` for the same sha. A tag on a commit already on the remote's default
 branch is exempt, so a release tag on the merge GitHub made needs no record; the
 hook's docstring has the conditions. It is a git hook, so it sees exactly the refs git
 is about to update, however the command was written. Only Claude's commands run
@@ -329,6 +407,8 @@ cannot ship.
 
 - The record has a `Head` matching the sha under discussion, and a `Verdict`.
 - The implementing session wrote neither of those lines.
+- A record with an `Audit:` line reads `Audit: pass` for that same sha, written
+  by the auditor.
 - The record has a `Stakes` line, and every finding a severity.
 - Every finding has a disposition, and every `rejected` has a counter-fact.
 - No round past the third ran without the user choosing it.

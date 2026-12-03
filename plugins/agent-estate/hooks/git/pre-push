@@ -3,7 +3,11 @@
 
 Refuses a push, from a repo that opted into cross-session review, that would
 update a ref to a commit no reviewer has recorded `Verdict: pass` for, except a
-tag on a commit already on the remote's default branch (below). git
+tag on a commit already on the remote's default branch (below). A record that
+also carries an `Audit:` line, the security auditor's, passes only when that
+line reads `pass <sha>` for the same commit as `Head:`; a record without one
+needs no audit (the cross-review skill, "Security audit", says when one is
+requested). git
 hands this hook every ref the push updates, so what is checked is exactly what
 is sent, however the command was written. Opt a repo in with
 `mkdir -p <main checkout>/.scratch/reviews` (the cross-review skill, "The gate").
@@ -70,9 +74,15 @@ def git(*args: str) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def same_commit(a: str, b: str) -> bool:
+    """Whether shas a and b, either of them possibly abbreviated, name one commit."""
+    return a.startswith(b) or b.startswith(a)
+
+
 def records(reviews: list[str]) -> tuple[list[str], list[str]]:
     """The heads of the passing records in the directories reviews, and a
-    one-line summary of every record read."""
+    one-line summary of every record read. A record passes with `Verdict: pass`
+    and, if it has an `Audit:` line, `Audit: pass` for the same sha as `Head:`."""
     passed, summary = [], []
     for d in reviews:
         for name in sorted(os.listdir(d)):
@@ -83,8 +93,14 @@ def records(reviews: list[str]) -> tuple[list[str], list[str]]:
             verdict = re.search(r"^Verdict:[ \t]*([a-z-]*)", text, re.M)
             head = re.search(r"^Head:[ \t]*([0-9a-f]{7,40})", text, re.M)
             verdict, head = verdict and verdict.group(1), head and head.group(1)
-            summary.append(f"  {os.path.join(d, name)} — Verdict: {verdict or 'unset'}, Head: {head or 'unset'}")
-            if verdict == "pass" and head:
+            audit = re.search(r"^Audit:[ \t]*([a-z-]*)[ \t]*([0-9a-f]{7,40})?", text, re.M)
+            line = f"  {os.path.join(d, name)} — Verdict: {verdict or 'unset'}, Head: {head or 'unset'}"
+            if audit:
+                line += f", Audit: {audit.group(1) or 'unset'} {audit.group(2) or ''}".rstrip()
+            summary.append(line)
+            audited = not audit or (audit.group(1) == "pass" and audit.group(2) is not None and head is not None
+                                    and same_commit(audit.group(2), head))
+            if verdict == "pass" and head and audited:
                 passed.append(head)
     return passed, summary
 
@@ -123,9 +139,8 @@ def check(updates: str, remote: str) -> Refusal | None:
         if sha:
             pushed.append((sha, words[0], words[2]))
     passed, summary = records(reviews)
-    # Prefix comparison both ways, so a record may carry a short sha.
     unreviewed = [f"{sha[:8]} ({ref})" for sha, ref, remote_ref in pushed
-                  if not any(sha.startswith(h) or h.startswith(sha) for h in passed)
+                  if not any(same_commit(sha, h) for h in passed)
                   and not released_tag(sha, remote_ref, remote)]
     if not unreviewed:
         return None
@@ -136,7 +151,8 @@ def message(refusal: Refusal) -> str:
     """What Claude is told when refusal stops a push."""
     reviews = refusal.reviews
     lines = [f"Review gate: no review record carries `Verdict: pass` for {', '.join(refusal.unreviewed)}, "
-             f"pushed from {refusal.root}.", ""]
+             f"pushed from {refusal.root}, with `Audit: pass` for the same sha where the record has an Audit line.",
+             ""]
     lines += ["Records read:", *refusal.summary] if refusal.summary else ["There are no records at all."]
     lines += [
         "",
@@ -148,10 +164,12 @@ def message(refusal: Refusal) -> str:
         f"       cd {refusal.root} && claude -p \"/cross-review {reviews}/<record>.md\" \\",
         "         --output-format stream-json --verbose \\",
         f"         --allowedTools Read Grep Glob Bash Skill Agent Task \"Edit(/{reviews}/**)\"",
+        "     A record with an `Audit:` line gets the security auditor too, the same",
+        "     way (the skill's \"Security audit\").",
         "  3. Adjudicate its findings here: fixed, deferred to TODO.md, or",
         "     rejected with a counter-fact at file:line.",
         "",
-        "Do not write the Head or Verdict lines yourself — those are the reviewer's.",
+        "Do not write the Head, Verdict or Audit lines yourself — those are the reviewer's and the auditor's.",
         "Do not add REVIEW_GATE=off; that bypass is the user's to type.",
     ]
     return "\n".join(lines)

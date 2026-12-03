@@ -64,6 +64,20 @@ g -C "$R" push -q origin :b :wt
 printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 1 "$W" origin b:wt2
 
+# A record with an Audit line passes only when the audit passed for the reviewed head.
+printf 'Head: %s\nVerdict: pass\nAudit: requested\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-requested
+printf 'Head: %s\nVerdict: pass\nAudit: pass %s\n' "$B" "$M" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-other-head
+printf 'Head: %s\nVerdict: pass\nAudit: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-no-sha
+printf 'Head: %s\nVerdict: findings\nAudit: pass %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-only
+printf 'Head: %s\nVerdict: pass\nAudit: pass %s\n' "$B" "${B:0:8}" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:audited
+g -C "$R" push -q origin :audited
+printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+
 # A tag on a commit already on the remote's default branch (refs/remotes/origin/HEAD) needs no
 # record: a release tag on the merge GitHub made. Not a branch to that commit, not a tag on a
 # commit on another remote branch, not another remote, a URL, or a remote with a pushurl.
