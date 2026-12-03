@@ -88,7 +88,7 @@ with its criteria, and settle them.
 
 **The user's agreement to the tickets is the one approval the lead asks for.**
 From then on it dispatches without asking, and comes back to the user only for:
-a `needs-info` only the user can answer, a finding still open after round 3, an
+a `needs-info` only the user can answer, an
 acceptance that keeps failing, a `blocked` verdict, a usage limit, and a merge
 the repo does not make on its own.
 
@@ -205,7 +205,7 @@ that holds:
 - **`Verdict: pass`, and `Audit: pass` for the same sha where an audit is due**:
   go to L6.
 
-Every round past the third goes to the user first, as `cross-review` says.
+Rounds run until the record passes, as `cross-review` says; none goes to the user.
 
 ## I2 — adjudicate (the implementer, resumed)
 

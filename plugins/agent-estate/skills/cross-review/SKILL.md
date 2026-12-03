@@ -376,11 +376,11 @@ implementer fixes or defers them in one commit that touches comments, docs and
 commit touches nothing else and that each disposition holds, records nothing new,
 and sets `pass`. A commit that touches code makes it an ordinary round.
 
-**Round 3 is the last one the implementing session launches on its own.** When it
-ends with a `blocking` or `should-fix` finding open, give the user each open
-finding with its severity and your proposed disposition, and let them choose:
-another round, deferral to `TODO.md`, or a ruling. A closing round does not count
-towards the three.
+**Rounds run until the record passes.** However many it takes, the implementing
+session adjudicates and launches the next round on its own, without asking the
+user, until a round leaves no `blocking` or `should-fix` finding open; a closing
+round then settles any nits. A later round records new findings only at the
+severity the Stakes table allows, so each round can only narrow what is left.
 
 ## The gate
 
@@ -419,6 +419,5 @@ cannot ship.
   the auditor.
 - The record has a `Stakes` line, and every finding a severity.
 - Every finding has a disposition, and every `rejected` has a counter-fact.
-- No round past the third ran without the user choosing it.
 - Every `deferred` finding is in `TODO.md` and committed.
 - A `pass` is reported as reviewed, never as tested.
