@@ -17,7 +17,7 @@ ENV = {**os.environ, "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "user.name",
        "GIT_CONFIG_VALUE_0": "t", "GIT_CONFIG_KEY_1": "user.email", "GIT_CONFIG_VALUE_1": "t@t"}
 # A gh that answers `release view [TAG]` from $RELEASES (tags, newest first, one per
 # line), exits 1 with $GH_FAIL on stderr when that is set, and appends every
-# `release create` call's arguments to $GH_LOG.
+# `release create` call's arguments to $GH_LOG as one line, each newline in them as \r.
 FAKE_GH = r"""#!/bin/sh
 if [ -n "${GH_FAIL:-}" ]; then echo "$GH_FAIL" >&2; exit 1; fi
 case "$1 $2" in
@@ -29,7 +29,7 @@ case "$1 $2" in
     esac
     [ -n "$tag" ] || { echo "release not found" >&2; exit 1; }
     echo "$tag" ;;
-"release create") shift 2; echo "$*" >> "$GH_LOG" ;;
+"release create") shift 2; printf '%s' "$*" | tr '\n' '\r' >> "$GH_LOG"; echo >> "$GH_LOG" ;;
 *) echo "unexpected gh $*" >&2; exit 3 ;;
 esac
 """
@@ -99,8 +99,9 @@ class Release(unittest.TestCase):
                               capture_output=True, text=True, check=False)
 
     def created(self):
-        """The arguments of each `gh release create` call, one string per call."""
-        return self.gh_log.read_text().splitlines() if self.gh_log.exists() else []
+        """The arguments of each `gh release create` call, one string per call, each
+        newline in them as \r."""
+        return self.gh_log.read_bytes().decode().split("\n")[:-1] if self.gh_log.exists() else []
 
     # --- raised -------------------------------------------------------------
 
@@ -284,6 +285,8 @@ class Release(unittest.TestCase):
         self.assertEqual(self.created(), [])
 
     def test_publish_creates_the_first_release_and_one_above_the_latest(self):
+        # Neither has a tag in the clone or origin to list commits from, so GitHub writes
+        # the notes.
         for releases in ("", "v0.8.10"):
             with self.subTest(releases=releases):
                 self.gh_log.unlink(missing_ok=True)
@@ -293,6 +296,83 @@ class Release(unittest.TestCase):
                                       capture_output=True, check=True).stdout.strip()
                 self.assertEqual(self.created(),
                                  [f"v0.9.0 --target {head} --title v0.9.0 --generate-notes"])
+
+    def notes(self):
+        """The --notes of the one `gh release create` call, as lines; fails the test when
+        the call has none."""
+        [call] = self.created()
+        self.assertIn(" --notes ", call)
+        return call.split(" --notes ", 1)[1].split("\r")
+
+    def short(self, rev):
+        return subprocess.run(["git", "-C", self.root, "rev-parse", "--short", rev], text=True,
+                              capture_output=True, check=True).stdout.strip()
+
+    def test_publish_notes_name_each_commit_since_the_latest_release_but_merges(self):
+        self.git("tag", "v0.8.0")
+        self.commit({"p/cli.py": "2"}, "Pushed directly")
+        direct = self.short("HEAD")
+        self.git("switch", "-qc", "side")
+        self.commit({"p/other.py": "1"}, "From a pull request")
+        side = self.short("HEAD")
+        self.git("switch", "-q", "change")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #1", "side")
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(self.notes()), [f"- From a pull request \\({side}\\)",
+                                                f"- Pushed directly \\({direct}\\)"])
+
+    def test_publish_notes_escape_what_markdown_would_render_otherwise(self):
+        self.git("tag", "v0.8.0")
+        self.commit({"p/cli.py": "2"}, "Cache <version>.tar.gz, *see* @octocat_x [a](b) & a\\b")
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.notes(), [r"- Cache \<version\>\.tar\.gz, \*see\* `@`octocat\_x \[a\]\(b\) "
+                                        rf"\& a\\b \({self.short('HEAD')}\)"])
+
+    def test_publish_fetches_the_latest_releases_tag_the_clone_lacks(self):
+        self.git("tag", "v0.8.0")
+        self.git("push", "-q", "origin", "v0.8.0")
+        self.git("tag", "-d", "v0.8.0")
+        self.commit({"p/cli.py": "2"}, "Fix")
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.notes(), [f"- Fix \\({self.short('HEAD')}\\)"])
+
+    def test_publish_leaves_the_notes_to_github_when_origin_lacks_the_tag_too(self):
+        self.commit({"p/cli.py": "2"}, "Fix")
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("cannot fetch v0.8.0, so GitHub writes the notes", r.stderr)
+        [call] = self.created()
+        self.assertTrue(call.endswith(" --generate-notes"), call)
+
+    def test_publish_notes_name_the_newest_150_commits_then_count_the_rest(self):
+        self.git("tag", "v0.8.0")
+        subprocess.run(f"for i in $(seq 1 152); do git commit -q --allow-empty -m c$i || exit 1; done",
+                       shell=True, cwd=self.root, env=ENV, check=True)
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        notes = self.notes()
+        self.assertEqual(len(notes), 151)
+        self.assertTrue(notes[0].startswith("- c152 "), notes[0])
+        self.assertTrue(notes[149].startswith("- c3 "), notes[149])
+        self.assertEqual(notes[150], "- commits not listed: 2")
+
+    def test_publish_leaves_the_notes_to_github_from_a_shallow_clone(self):
+        self.git("tag", "v0.8.0")
+        for i in range(3):
+            self.commit({"p/cli.py": str(i)}, f"Fix {i}")
+        self.git("push", "-q", "origin", "change", "v0.8.0")
+        shallow = self.tmp / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "2", "-b", "change",
+                        f"file://{self.tmp / 'origin.git'}", str(shallow)], env=ENV, check=True)
+        self.root = shallow
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("a shallow clone lacks commits, so GitHub writes the notes", r.stderr)
+        [call] = self.created()
+        self.assertTrue(call.endswith(" --generate-notes"), call)
 
     def test_publish_tags_a_version_file_spelled_with_a_leading_v_once(self):
         self.git("rm", "-q", "pyproject.toml")
