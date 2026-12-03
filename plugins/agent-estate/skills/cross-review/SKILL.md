@@ -293,12 +293,12 @@ attacker, or a leaked credential, could do with it that they could not before.
 The reviewer looks at whether the code does what was asked; the auditor at what
 else it lets happen, which a correctness pass rarely asks.
 
-**When it is due.** An audit is due for a record that has an `Audit:` line, or
-any `Stakes:` line other than `Stakes: normal` or `Stakes: low` with at most one
-parenthesised reason, or any line starting with the word Stakes that mentions
-`high` (a raise written below the original or into it counts), or none; the gate holds such a
-record to `Audit: pass`, so a forgotten line refuses the push rather than
-skipping the audit. Role 1 writes `Audit: requested` when `Stakes:` is `high`,
+**When it is due.** An audit is due for a record that has an `Audit:` line; that
+has no `Stakes:` line; that has a `Stakes:` line other than `Stakes: normal` or
+`Stakes: low` with at most one parenthesised reason; or that has any line
+starting with the word Stakes that mentions `high` (a raise written below the
+original or into it counts). The gate holds such a record to `Audit: pass`, so
+a forgotten line refuses the push rather than skipping the audit. Role 1 writes `Audit: requested` when `Stakes:` is `high`,
 when a ticket the record names carries `Security audit: yes`, or when the user
 asks for one. If the reviewer raises the stakes to `high`, the next round adds
 the line. Once on a record, it stays for every later round.
