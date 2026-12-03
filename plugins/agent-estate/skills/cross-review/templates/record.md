@@ -9,6 +9,7 @@ Verdict: requested
 Opened: YYYY-MM-DD
 Reviewer: <not yet reviewed>
 Passes: <not yet reviewed>
+Audit: requested  <only when a security audit is due; otherwise delete this line>
 
 ## Files
 
@@ -31,6 +32,11 @@ Disposition: open
 ### Raised and not recorded
 
 <one line per finding below the round's bar, or outside the fix in a later round>
+
+## Security audit
+
+<the auditor's: which checks applied and which did not, then S1, S2, … in the
+findings' shape, with Pass: security-audit. Delete with the Audit line.>
 
 ## Could not verify
 

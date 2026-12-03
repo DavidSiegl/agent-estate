@@ -20,8 +20,8 @@ g -C "$T/repo" worktree add "$T/repo-wt" b
 g init -q -b main "$T/plain" && g -C "$T/plain" commit --allow-empty -m p && g -C "$T/plain" remote add origin "$T/remote.git"
 M=$(git -C "$T/repo" rev-parse main); B=$(git -C "$T/repo" rev-parse b)
 mkdir -p "$T/repo/.scratch/reviews"
-printf 'Head: %s\nVerdict: pass\n' "$M" > "$T/repo/.scratch/reviews/01-main.md"
-printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$M" > "$T/repo/.scratch/reviews/01-main.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 
 fail=0
 # expected exit (0 pushed, 1 refused), directory, push arguments; REVIEW_GATE
@@ -53,7 +53,7 @@ check 0 "$R" origin b:unreadable
 chmod 644 "$T/repo/.scratch/reviews/02-b.md"
 g -C "$R" push -q origin :unreadable
 
-printf 'Head: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$W" -u origin b
 check 0 "$R" origin v1
 # A worktree with a .scratch/reviews of its own still reads the main checkout's.
@@ -61,8 +61,70 @@ mkdir -p "$W/.scratch/reviews"
 check 0 "$W" origin b:wt
 # Off the remote again, so that the record alone decides (see below for a commit it has).
 g -C "$R" push -q origin :b :wt
-printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 1 "$W" origin b:wt2
+
+# A record with an Audit line passes only when the audit passed for the reviewed head.
+printf 'Head: %s\nVerdict: pass\nAudit: requested\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-requested
+printf 'Head: %s\nVerdict: pass\nAudit: pass %s\n' "$B" "$M" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-other-head
+printf 'Head: %s\nVerdict: pass\nAudit: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-no-sha
+printf 'Head: %s\nVerdict: findings\nAudit: pass %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:audit-only
+printf 'Head: %s\nVerdict: pass\nAudit: pass %s\n' "$B" "${B:0:8}" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:audited
+g -C "$R" push -q origin :audited
+# Stakes: high wants an audit even when the record has no Audit line.
+printf 'Stakes: high (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:high-unaudited
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:normal
+g -C "$R" push -q origin :normal
+# A Stakes line the gate cannot read as normal or low, or none, is taken as high.
+printf 'Stakes: High (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:high-capital
+printf '**Stakes:** low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:stakes-bold
+printf 'Head: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:no-stakes
+printf 'Stakes: Low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:low-capital
+g -C "$R" push -q origin :low-capital
+# Every Stakes line counts: a later raise, a combined or a run-on value all want the audit.
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n## Round 2\n\nStakes: high (raised)\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-below
+printf 'Stakes: high (x)\nHead: %s\nVerdict: pass\n\n## Files\n\nStakes: low (x)\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:low-below
+printf 'Stakes: normal, raised to high (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-in-place
+printf 'Stakes: low-ish (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:low-ish
+printf 'Stakes: normal -> high (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-arrow
+printf 'Stakes: normal (raised to high: x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-in-reason
+printf 'Stakes: low but raised to high\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-words
+# Only a line whose first word is Stakes followed by a colon counts: prose starting with the
+# word does not, nor does a blank or rule line above the real one.
+printf -- '---\nStakes: normal (x)\nHead: %s\nVerdict: pass\n\nStakes table bar, so noise.\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:stakes-prose
+g -C "$R" push -q origin :stakes-prose
+# A raise written without the colon still wants the audit.
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n**Stakes** -> high (raised)\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-no-colon
+# A record whose due audit has not passed vetoes its head, however many others pass it.
+printf 'Head: %s\nVerdict: pass\nAudit: findings %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
+check 1 "$R" origin b:vetoed
+rm "$T/repo/.scratch/reviews/03-b-again.md"
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 
 # A tag on a commit already on the remote's default branch (refs/remotes/origin/HEAD) needs no
 # record: a release tag on the merge GitHub made. Not a branch to that commit, not a tag on a
