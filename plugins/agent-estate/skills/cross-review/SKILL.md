@@ -63,8 +63,9 @@ audit"), the gate wants both `Verdict: pass` and `Audit: pass` for the same sha.
 
 How hard a branch is reviewed follows from what a defect that slips through
 costs, not from how much code there is. The implementer sets `Stakes:` from a
-fact in the spec or ticket; the reviewer may raise it, saying why, and never
-lowers it.
+fact in the spec or ticket; the reviewer may raise it and never lowers it. A
+raise is a new line, `Stakes: high (raised: <why>)`, below the implementer's,
+never an edit of it.
 
 | Stakes | When | Round 1 | A later round records |
 |---|---|---|---|
@@ -293,8 +294,9 @@ The reviewer looks at whether the code does what was asked; the auditor at what
 else it lets happen, which a correctness pass rarely asks.
 
 **When it is due.** An audit is due for a record that has an `Audit:` line, or
-any `Stakes:` line that does not read exactly `Stakes: normal` or `Stakes: low`
-(a raise written below the original counts), or none; the gate holds such a
+any `Stakes:` line other than `Stakes: normal` or `Stakes: low` with at most one
+parenthesised reason that does not mention `high` (a raise written below the
+original or into it counts), or none; the gate holds such a
 record to `Audit: pass`, so a forgotten line refuses the push rather than
 skipping the audit. Role 1 writes `Audit: requested` when `Stakes:` is `high`,
 when a ticket the record names carries `Security audit: yes`, or when the user

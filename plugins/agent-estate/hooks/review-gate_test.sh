@@ -103,6 +103,18 @@ printf 'Stakes: normal, raised to high (x)\nHead: %s\nVerdict: pass\n' "$B" > "$
 check 1 "$R" origin b:raised-in-place
 printf 'Stakes: low-ish (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 1 "$R" origin b:low-ish
+printf 'Stakes: normal -> high (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-arrow
+printf 'Stakes: normal (raised to high: x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-in-reason
+printf 'Stakes: low but raised to high\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-words
+# Only a line whose first word is Stakes followed by a colon counts: prose starting with the
+# word does not, nor does a blank or rule line above the real one.
+printf -- '---\nStakes: normal (x)\nHead: %s\nVerdict: pass\n\nStakes table bar, so noise.\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:stakes-prose
+g -C "$R" push -q origin :stakes-prose
 # A record whose due audit has not passed vetoes its head, however many others pass it.
 printf 'Head: %s\nVerdict: pass\nAudit: findings %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
