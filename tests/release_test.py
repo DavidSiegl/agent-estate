@@ -357,7 +357,22 @@ class Release(unittest.TestCase):
         self.assertEqual(len(notes), 151)
         self.assertTrue(notes[0].startswith("- c152 "), notes[0])
         self.assertTrue(notes[149].startswith("- c3 "), notes[149])
-        self.assertEqual(notes[150], "- and 2 earlier commits")
+        self.assertEqual(notes[150], "- commits not listed: 2")
+
+    def test_publish_leaves_the_notes_to_github_from_a_shallow_clone(self):
+        self.git("tag", "v0.8.0")
+        for i in range(3):
+            self.commit({"p/cli.py": str(i)}, f"Fix {i}")
+        self.git("push", "-q", "origin", "change", "v0.8.0")
+        shallow = self.tmp / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "2", "-b", "change",
+                        f"file://{self.tmp / 'origin.git'}", str(shallow)], env=ENV, check=True)
+        self.root = shallow
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("a shallow clone lacks commits, so GitHub writes the notes", r.stderr)
+        [call] = self.created()
+        self.assertTrue(call.endswith(" --generate-notes"), call)
 
     def test_publish_tags_a_version_file_spelled_with_a_leading_v_once(self):
         self.git("rm", "-q", "pyproject.toml")
