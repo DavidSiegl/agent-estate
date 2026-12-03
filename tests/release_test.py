@@ -284,6 +284,7 @@ class Release(unittest.TestCase):
         self.assertEqual(self.created(), [])
 
     def test_publish_creates_the_first_release_and_one_above_the_latest(self):
+        # Neither has a tag in the clone to list commits from, so GitHub writes the notes.
         for releases in ("", "v0.8.10"):
             with self.subTest(releases=releases):
                 self.gh_log.unlink(missing_ok=True)
@@ -293,6 +294,22 @@ class Release(unittest.TestCase):
                                       capture_output=True, check=True).stdout.strip()
                 self.assertEqual(self.created(),
                                  [f"v0.9.0 --target {head} --title v0.9.0 --generate-notes"])
+
+    def test_publish_notes_name_each_commit_since_the_latest_release_but_merges(self):
+        self.git("tag", "v0.8.0")
+        self.commit({"p/cli.py": "2"}, "Pushed to main directly")
+        self.git("switch", "-qc", "side")
+        self.commit({"p/other.py": "1"}, "From a pull request")
+        self.git("switch", "-q", "change")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #1", "side")
+        r = self.run_release("publish", releases="v0.8.0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        log = self.gh_log.read_text()
+        self.assertNotIn("--generate-notes", log)
+        self.assertRegex(log, r"--notes - Pushed to main directly \(\w+\)\n- From a pull request|"
+                              r"--notes - From a pull request \(\w+\)\n- Pushed to main directly")
+        self.assertNotIn("Merge pull request", log)
+        self.assertNotIn("- base", log)
 
     def test_publish_tags_a_version_file_spelled_with_a_leading_v_once(self):
         self.git("rm", "-q", "pyproject.toml")

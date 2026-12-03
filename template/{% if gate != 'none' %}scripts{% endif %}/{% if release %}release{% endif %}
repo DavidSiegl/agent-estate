@@ -37,7 +37,10 @@
 #       (accepted: agent-estate's docs/adr/0002-release-token-on-the-untrusted-agent.md).
 #       Fails, creating nothing, where due fails; and, with scripts/package, when
 #       dist/release/ holds no file, a directory, or a name with a `#` (which gh reads as
-#       a label).
+#       a label). The release notes name each commit since the latest release by its
+#       subject, merges left out, so a commit pushed to main without a pull request is
+#       named too; a first release, or one whose latest release's tag this clone lacks,
+#       gets GitHub's generated notes, which name merged pull requests only.
 #
 # The release version is read at the commit (HEAD, TARGET), not from the work tree, from
 # the first of these files to hold one there; `raised` names the tool that raises it
@@ -259,7 +262,8 @@ raised() {
 }
 
 # Returns 0 when release v$version is due, as `due` says, 1 when it exists; exits 2 on
-# any other outcome, saying why. version_at must have set $file and $version.
+# any other outcome, saying why. version_at must have set $file and $version. When it
+# returns 0, $latest holds the latest release's tag, empty when there is none.
 is_due() {
     err=$(mktemp) || fail "cannot make a temporary file"
     trap 'rm -f "$err"' EXIT
@@ -322,8 +326,18 @@ publish() {
         set -f
         [ $# -gt 0 ] || fail "dist/release/ holds no file; run scripts/package first"
     fi
-    gh release create "$tag" "$@" --target "$(git rev-parse HEAD)" --title "$tag" \
-        --generate-notes
+    # The whole call: the tag, the assets, and the notes the header describes.
+    set -- "$tag" "$@" --target "$(git rev-parse HEAD)" --title "$tag"
+    notes=
+    if [ -n "$latest" ] && git rev-parse -q --verify "refs/tags/$latest^{commit}" >/dev/null; then
+        notes=$(git log --no-merges --format='- %s (%h)' "refs/tags/$latest..HEAD")
+    fi
+    if [ -n "$notes" ]; then
+        set -- "$@" --notes "$notes"
+    else
+        set -- "$@" --generate-notes
+    fi
+    gh release create "$@"
 }
 
 case ${1:-} in
