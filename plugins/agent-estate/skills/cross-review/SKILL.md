@@ -110,8 +110,9 @@ A session whose cwd is the parent of several repos is not in a repo at all.
 `git rev-parse` fails there, and the record belongs under whichever repo the
 branch lives in, not beside them.
 
-Fill in `Base`, `Stakes`, `Files`, `Tickets`, `Audit: requested` when a
-security audit is due (see "Security audit"), and nothing else. **Facts only — no summary
+Fill in `Repo`, `Branch`, `Base`, `Stakes`, `Opened`, `Files`, `Tickets`,
+`Audit: requested` when a security audit is due (see "Security audit"), and
+nothing else. **Facts only — no summary
 of what you did or why.** The framing is precisely what the isolation exists to
 keep out, because this record is all the reviewer gets.
 
@@ -275,8 +276,7 @@ When a ticket has an `## Acceptance` section (the `lead` skill's), add to that
 prompt: for each `A<n>`, name the test in the diff that covers it. A criterion
 with no covering test is a finding, `A3 has no covering test`, at the severity of
 the behaviour it leaves unverified. Write the mapping into the round as a line
-`Acceptance: A1 <test>, A2 <test>, …`: the lead accepts a criterion by running
-the test named there.
+`Acceptance: A1 <test>, A2 <test>, …`.
 
 ### Should the reviewer run a different model?
 
@@ -297,11 +297,13 @@ else it lets happen, which a correctness pass rarely asks.
 **When it is due.** Role 1 writes `Audit: requested` when `Stakes:` is `high`,
 when a ticket the record names carries `Security audit: yes`, or when the user
 asks for one. If the reviewer raises the stakes to `high`, the next round adds
-the line. Once on a record, it stays for every later round.
+the line. Once on a record, it stays for every later round. The gate holds a
+`Stakes: high` record without the line to the same rule as one with it, so a
+forgotten line refuses the push rather than skipping the audit.
 
 **As the auditor** (`/cross-review audit <record>`), read the record, its
-tickets and `git diff <Base>..<HEAD>`, and nothing about why the change was
-made:
+tickets and `git diff <Base>..<HEAD>` (in a later round, the range Rounds
+gives), and nothing about why the change was made:
 
 1. Check `Base` resolves and note the `HEAD` you audit, as the reviewer does.
 2. Walk the diff for each of these that it touches, and say in the
@@ -352,8 +354,9 @@ Fixing findings moves `HEAD`, and the gate compares against the sha that was
 reviewed. So a fix means another round: append `## Round N` to the record, launch
 a fresh reviewer on it the same way as Role 1, and let it update `Head` and
 `Verdict`. A record with an `Audit:` line gets a fresh auditor in every round
-too, which checks its own findings' dispositions, audits the fix range, and
-writes `Audit:` for the new head.
+too, which checks its own findings' dispositions, then audits the fix range,
+`<sha on the previous Audit: line>..<new HEAD sha>`, in place of the whole
+branch, and writes `Audit:` for the new head.
 
 **A later round reviews the fix, not the branch again.** The reviewer checks that
 each disposition holds at the new head, then reviews the diff since the last

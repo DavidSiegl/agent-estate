@@ -76,6 +76,17 @@ check 1 "$R" origin b:audit-only
 printf 'Head: %s\nVerdict: pass\nAudit: pass %s\n' "$B" "${B:0:8}" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:audited
 g -C "$R" push -q origin :audited
+# Stakes: high wants an audit even when the record has no Audit line.
+printf 'Stakes: high (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:high-unaudited
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:normal
+g -C "$R" push -q origin :normal
+# A record whose due audit has not passed vetoes its head, however many others pass it.
+printf 'Head: %s\nVerdict: pass\nAudit: findings %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
+printf 'Head: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
+check 1 "$R" origin b:vetoed
+rm "$T/repo/.scratch/reviews/03-b-again.md"
 printf 'Head: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 
 # A tag on a commit already on the remote's default branch (refs/remotes/origin/HEAD) needs no

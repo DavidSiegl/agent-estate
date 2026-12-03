@@ -26,7 +26,7 @@ lead reads *states*, not work, so it lasts the whole feature.
 
 | Role | Runs as | Produces | Validates | May write |
 |---|---|---|---|---|
-| **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Dispatch:`, rulings, `Accepted:` | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/` — never code, never a review record |
+| **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Dispatch:`, rulings, `Accepted:` | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/`, and `Ruling (L):` lines on a review record — never code |
 | **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's `Base`/`Stakes`/`Files`/`Tickets`/`Audit: requested` |
 | **Reviewer** (R) | `claude -p`, `cross-review` Role 2 | findings, `Head:`, `Verdict:` | the diff, against the ticket | `.scratch/reviews/**` |
 | **Auditor** (A) | `claude -p`, `cross-review`'s "Security audit" | `S` findings, `Audit:` | the diff, for what it lets an attacker do | `.scratch/reviews/**` |
@@ -80,8 +80,10 @@ changing one is a round (below).
 
 ## L1 — specify, with the user
 
-Load `spec-generic` and write `## Acceptance` and `Security audit:` into every
-ticket as part of it. Then show the user the tickets in dispatch order, each
+Load `spec-generic` for the interview and the split, and write every ticket in
+the shape of `templates/ticket.md`, whatever shape `spec-generic` gives: its
+`Dispatch: none` and `Accepted: not yet` lines are what L2's frontier selects
+on, and its `## Acceptance` and `Security audit:` are yours to fill. Then show the user the tickets in dispatch order, each
 with its criteria, and settle them.
 
 **The user's agreement to the tickets is the one approval the lead asks for.**
@@ -189,11 +191,18 @@ cd "$WT" && claude -p --resume "$SID" "<prompt>" \
 
 ## L4 — when a review round exits
 
-Read `Head:`, `Verdict:` and, where present, `Audit:`; check both runs' logs.
+Wait for both runs when the round has an auditor. Check each log, then read
+`Head:`, `Verdict:` and, where present, `Audit:`, and take the first of these
+that holds:
 
-- **`pass`, and `Audit: pass` for the same sha where there is one**: go to L6.
-- **`findings`**: resume the implementer with `/lead adjudicate <record>`.
-- **`blocked`**: to the user, with the reason the record gives.
+- **A run failed**, or its sha is not the head you launched it on (`Head:` for
+  the reviewer, `Audit:`'s sha for the auditor): relaunch that run alone.
+- **Either says `blocked`**: to the user, with the reason the record gives.
+- **Either says `findings`**: resume the implementer with
+  `/lead adjudicate <record>`; it adjudicates the reviewer's and the auditor's
+  findings together.
+- **`Verdict: pass`, and `Audit: pass` for the same sha where the record has an
+  `Audit:` line**: go to L6.
 
 Every round past the third goes to the user first, as `cross-review` says.
 
@@ -230,11 +239,9 @@ ambiguous, and the fix is to the spec.
 ## L6 — accept
 
 Run every `A<n>` in the worktree at the reviewed head, before reading anything
-of the change. For a criterion the reviewer's acceptance check ties to a named
-test, running that test and seeing it pass is enough; every other criterion is
-run as a black box, by its command or observation. The implementer's
-`## Comments` is its claim of verification, which this checks; it is not
-evidence.
+of the change: its own `Check:` command or `Observe:` step, as a black box. The
+implementer's tests and `## Comments` are its claim of verification, which this
+checks; passing them is not evidence that a criterion holds.
 
 - Every criterion holds: `Accepted: yes (<head sha>, <date>)`. Push the branch
   from the worktree and open its pull request the way the repo does. A hook that
@@ -262,7 +269,8 @@ gives, and tell the user that time. Runs already going finish on their own.
 
 After a `/clear`, the state is on disk: each ticket's `Status:`, `Dispatch:`
 and `Accepted:`, and the records they name. Rebuild the board from those, and
-check `ps` for implementer and reviewer runs still going before relaunching any.
+check `ps` for implementer, reviewer and auditor runs still going before
+relaunching any.
 
 ## In pi
 
