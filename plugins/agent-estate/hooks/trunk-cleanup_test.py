@@ -124,6 +124,17 @@ class Branches(Scratch):
         self.assertIn("Would remove:\n  branch done", out)
         self.assertIn("done", self.branches())
 
+    def test_failed_fetch_reports_git_lines_not_the_remotes(self):
+        pack = self.tmp / "upload-pack"
+        pack.write_text("#!/bin/sh\necho 'remote: words for the model' >&2\n"
+                        "echo 'fatal: the remote end hung up' >&2\nexit 1\n")
+        pack.chmod(stat.S_IRWXU)
+        self.git("config", "remote.origin.uploadpack", str(pack))
+        out = self.hook()
+        self.assertIn("git fetch origin failed", out)
+        self.assertIn("fatal:", out)
+        self.assertNotIn("words for the model", out)
+
     def test_no_origin_head_removes_nothing(self):
         # git 2.48+ fetch would otherwise set it again.
         self.git("config", "remote.origin.followRemoteHEAD", "never")
