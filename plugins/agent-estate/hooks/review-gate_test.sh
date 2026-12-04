@@ -181,13 +181,20 @@ guard 2 "git commit --no-verify -m x && git $P"
 guard 0 "git $P origin b"
 guard 0 "git commit --no-verify -m x"
 guard 0 "REVIEW_GATE=off git $P --no-verify origin b"
-# On a host without jq it matches the raw payload instead of letting everything through.
+# On a host without jq it cannot tell the command from the payload's other fields, so it
+# refuses any payload that mentions both words, and honours REVIEW_GATE=off in none of them.
 mkdir -p "$T/nojq" && ln -sf "$(command -v cat)" "$T/nojq/cat"
-for c in "git $P --no-verify origin b" "git $P origin b"; do
-    want=0; [[ $c == *--no-verify* ]] && want=2
-    jq -nc --arg c "$c" '{tool_name:"Bash", tool_input:{command:$c}}' \
+nojq() { # expected exit, command, description
+    local rc
+    jq -nc --arg c "$2" --arg d "$3" '{tool_name:"Bash", tool_input:{command:$c, description:$d}}' \
         | PATH="$T/nojq" "$BASH" "$HOOKS/../no-verify-push.sh" 2>/dev/null
     rc=$?
-    if [ "$rc" = "$want" ]; then echo "ok   $rc  guard without jq: $c"; else echo "FAIL $rc (want $want)  guard without jq: $c"; fail=1; fi
-done
+    if [ "$rc" = "$1" ]; then echo "ok   $rc  guard without jq: $2 / $3"; else echo "FAIL $rc (want $1)  guard without jq: $2 / $3"; fail=1; fi
+}
+nojq 2 "git $P --no-verify origin b" "x"
+nojq 2 "git $P --no-verify origin b" "with REVIEW_GATE=off"
+nojq 2 "REVIEW_GATE=off git $P --no-verify origin b" "x"
+nojq 2 "git commit --no-verify -m x" "then $P"
+nojq 0 "git $P origin b" "x"
+nojq 0 "git commit --no-verify -m x" "x"
 exit $fail
