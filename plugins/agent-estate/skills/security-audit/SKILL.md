@@ -49,13 +49,12 @@ Copy `templates/report.md` from this skill directory to
 `Repo`, `Head` (`git -C "$ROOT" rev-parse HEAD`), `Uncommitted` (the paths
 `git status` listed, or `none`), `Opened`, `Previous` (the report opened last,
 by `ls -t "$AUDITS"/*.md | head -1` run before the copy, since names sort `-10`
-before `-2`) and
-`## Known`: every ticket under `$AUDITS/issues/` whose `Status:` is not
-`resolved`, a `wontfix` one marked so, so a finding the user declined is named
-rather than ticketed again. An open one whose `## Why` lacks the line step 4
-gives it, written before that line existed, gets it now. Nothing else: no summary of the
-code and no suspicion of your own, for the reason `cross-review` keeps its
-record to facts.
+before `-2`) and `## Known`: every ticket under `$AUDITS/issues/` whose
+`Status:` is not `resolved`, a `wontfix` one marked so, so a finding the user
+declined is named rather than ticketed again. An open one whose `## Why` lacks
+the line step 4 gives it, or carries an older wording of it, gets it now.
+Nothing else: no summary of the code and no suspicion of your own, for the
+reason `cross-review` keeps its record to facts.
 
 ## 2 — Launch the auditor (the caller)
 
@@ -154,7 +153,9 @@ reads the report's threat model and finding in its place.
   host or a setting outside the repo.
 - `Security audit: yes`, so `cross-review` audits the fix.
 - `## Why`: the finding's `File:` and `Failure:`, with the report's path and
-  `S<n>`, and the line "Push nothing, `TODO.md` included, that describes
+  `S<n>`, and the line "Describe this fix in commits and its pull request only
+  as what the code now does, citing this ticket by number alone, never its
+  title or the attack. Push nothing, `TODO.md` included, that describes
   another finding of this report until its fix is merged (`security-audit`,
   Unfixed findings stay out of what you push)." `## What`: its `Fix:`.
   `## Acceptance` stays the template's placeholder: it is `lead`'s to write.
@@ -171,8 +172,14 @@ be read by anyone who can read the remote. Until a finding's fix is merged, none
 of those may describe it: not what is vulnerable, not where, not how to reach
 it. Two exceptions:
 
-- The fix's own pull request, its commits included, may say what it fixes:
-  its diff shows the hole to anyone who reads it, so naming it adds little.
+- The fix's own pull request, its commits included, may describe the change
+  as what the code now does ("the record path must resolve under
+  `.scratch/reviews/`") and cite its ticket, if it has one, by number alone as
+  `security-audits/NN`. Not the ticket's title, which is the finding's, and
+  not the attack: no "vulnerability", "exploit" or severity, and no way to
+  reach the hole. The diff shows a careful reader what changed; naming what it
+  lets an attacker do saves them the work of reading that out of it. The
+  reviewer and the auditor read the ticket, whose `## Why` holds the rest.
 - Tickets ticket-sync publishes as issues with the user's answer in step 4.
 
 Any other pull request that an audit prompted, or that changes this skill, may
