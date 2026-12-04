@@ -117,8 +117,14 @@ WT=$(dirname "$MAIN")/$(basename "$MAIN")-$BR
 TICKET=$MAIN/.scratch/<feature-slug>/issues/NN-<slug>.md
 BATCH=<the ticket's Batch:>
 BWT=$(dirname "$MAIN")/$(basename "$MAIN")-$BATCH
-[ -d "$BWT" ] || git -C "$MAIN" worktree add -q --lock --reason "lead batch" \
-  -b "$BATCH" "$BWT" origin/HEAD || exit 1
+if [ -e "$BWT" ]; then
+  git -C "$MAIN" worktree list --porcelain | awk -v p="worktree $BWT" \
+    -v r="locked lead batch $BATCH" '$0==p {w=1; next} /^worktree / {w=0}
+    w && $0==r {ok=1} END {exit !ok}' || exit 1
+else
+  git -C "$MAIN" worktree add -q --lock --reason "lead batch $BATCH" \
+    -b "$BATCH" "$BWT" origin/HEAD || exit 1
+fi
 git -C "$MAIN" worktree add -q -b "$BR" "$WT" "$BATCH" || exit 1
 SID=$(cat /proc/sys/kernel/random/uuid) || exit 1
 ```
@@ -143,8 +149,10 @@ explain the absolute `Edit(/…)` rule, `Agent` and `Task` both, and
 A batch's branch is made at its first dispatch, checked out in a worktree of
 its own where L6 folds tickets onto it. The lock keeps `trunk-based`'s cleanup
 from removing that worktree, and with it the branch, while the branch still has
-nothing of its own. `-b` refuses a branch name that already exists, which
-might be anyone's: give the batch another name rather than reuse it.
+nothing of its own, and its reason, `lead batch <name>`, is how a later
+dispatch tells the batch's worktree from anyone else's at that path. A path
+that holds something else, or a `-b` refused because the branch exists, means
+the name is taken: give the batch another name rather than reuse it.
 
 The bare `Bash` is the cost of unattended work, and `ready-for-agent` is the
 judgement that it is affordable. If it is not, the ticket was mislabelled: hand
@@ -289,13 +297,16 @@ checks; passing them is not evidence that a criterion holds.
   review means one of them was misread, so it re-challenges before fixing.
   Acceptance failures stay off the record.
 
-Once every ticket whose `Batch:` names a batch is folded, ship the batch:
+Once every ticket whose `Batch:` names that batch is folded, ship it:
 
-1. **Catch up.** After `git -C "$MAIN" fetch -q origin`, when
-   `git -C "$BWT" merge-base --is-ancestor origin/HEAD HEAD` exits 1, the
-   default branch moved on since the batch began. Resume the implementer of the
-   last ticket folded, whose branch is the batch's head, to merge
-   `origin/HEAD` into it: a review round, as above, then accept and fold again.
+1. **Catch up.** After `git -C "$MAIN" fetch -q origin`, run
+   `git -C "$BWT" merge-base --is-ancestor origin/HEAD HEAD`. Status 1 means
+   the default branch moved on since the batch began: resume the implementer
+   of the last ticket folded, whose branch is the batch's head, to merge
+   `origin/HEAD` into it (a merge, not `trunk-based`'s rebase, though the
+   branch is unpushed: a rebase would void the shas the records passed), a
+   review round as above, then accept and fold again. Any other status but 0
+   is git's error: stop and report it.
 2. **Push and open the pull request**, `git -C "$BWT" push -u origin "$BATCH"`,
    then `gh pr create --head "$BATCH"` the way the repo does, naming each
    ticket in it.

@@ -372,13 +372,16 @@ touch, goes under "Raised and not recorded" with one line each. Which passes to
 re-run is the reviewer's call, not the author of the fix's.
 
 **A round that only merges in a reviewed branch reviews the resolution.** When
-the new head is a merge of the default branch, or of a branch whose head a
-record passed (`lead`'s batch branch), the reviewer and the auditor read only
-what the merge itself decided, `git show --remerge-diff <merge sha>`, instead
-of the range, which would hold the other branch's already-reviewed changes. A
-clean merge shows nothing; they check that and pass it. What the two sides
-break together without conflicting is for the tests and acceptance run at the
-new head to catch, not for reading.
+the new head is a merge whose first parent is the previous `Head:`
+(`git rev-parse <merge sha>^1`) and whose second parent is an ancestor of
+`origin/<default>` or the `Head:` of a passed record (`lead`'s batch branch),
+the reviewer and the auditor read only what the merge itself decided,
+`git show --remerge-diff <merge sha>`, instead of the range, which would hold
+the other branch's already-reviewed changes. They check both parents first:
+when either fails, a commit nobody reviewed may sit behind the merge, and they
+read the range as in any other round. A clean merge shows nothing; they check
+that and pass it. What the two sides break together without conflicting is
+for the tests and acceptance run at the new head to catch, not for reading.
 
 **A closing round settles nits.** When a round leaves only `nit`s open, the
 implementer fixes or defers them in one commit that touches comments, docs and
