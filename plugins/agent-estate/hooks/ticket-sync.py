@@ -49,12 +49,17 @@ another checkout published, or lost state), the issue wins only if the file is
 exactly the text last synced anywhere, the marker's hash; any other difference
 is a conflict, so a stale copy on a second machine never overwrites newer work.
 New comments on the issue are then appended to the file under `## Comments`, so
-they also show up in the issue body after the push.
+they also show up in the issue body after the push. A full sync lists issues
+with `gh issue list`, which returns at most 100 comments per issue, so later
+ones on a longer issue are not seen.
 
 Agents act on tickets, so the sync works only on issues the gh user opened,
 whose bodies only that user and the repo's collaborators can edit:
   - Issues opened by anyone else are ignored: not imported, not synced. Their
-    authors could rewrite them at any time. (See TODO.md for a safe import.)
+    authors could rewrite them at any time (dotfiles' cross-review 08). Should
+    they come to matter, a safe import is a one-way snapshot a maintainer
+    triggers with a label, tying issue to ticket in the local record only, never
+    in the issue's body, and never pulling the author's later edits.
   - An open issue the gh user opened on GitHub without a marker becomes a
     ticket under `.scratch/github/issues/` numbered with its issue number, at
     the Status its labels or body give, `needs-triage` if neither does. An
