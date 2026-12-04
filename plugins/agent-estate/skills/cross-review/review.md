@@ -9,9 +9,9 @@ Nothing else. The `Audit:` line and the `## Security audit` section are the
 auditor's.
 
 1. Verify the record's `Base` still resolves and that `HEAD` is what you are
-   about to review. Note both in the round's section. Unless `Head:` already
-   names no sha and `Verdict:` reads `requested` (a later round, a record
-   reviewed before receipts, or one another session half set back), first set
+   about to review. Note both in the round's section. If `Head:` names a sha
+   or `Verdict:` reads anything but `requested` (a later round, a record
+   reviewed before receipts, one another session half set back), first set
    `Head:` back to `<under review>` and `Verdict:` to `requested`, in one edit: the
    hook lets a verdict be written only over that form, so no sha stands
    beside a verdict given for another.

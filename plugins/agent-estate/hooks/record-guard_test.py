@@ -220,8 +220,12 @@ class RecordGuard(unittest.TestCase):
 
     def test_head_takes_a_sha_only_with_a_verdict(self):
         # A Head recorded early, Verdict still requested: a run ending here would leave a sha
-        # beside no verdict (review 29, F23).
-        self.assertEqual(self.edit("Head: <not yet reviewed>", f"Head: {SHA}", "reviewer"), 2)
+        # beside no verdict. The refusal names the edit that works, not a reset already done.
+        rc, err = self.hook("Edit", {"file_path": str(self.record), "old_string": "Head: <not yet reviewed>",
+                                     "new_string": f"Head: {SHA}"}, "reviewer")
+        self.assertEqual(rc, 2)
+        self.assertNotIn("Set both back", err)
+        self.assertIn("in one edit", err)
         self.assertEqual(self.edit("Head: <not yet reviewed>\nVerdict: requested",
                                    f"Head: {SHA}\nVerdict: findings", "reviewer"), 0)
 

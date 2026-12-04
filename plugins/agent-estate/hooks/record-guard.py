@@ -28,8 +28,8 @@ Lines owned (a line is one that starts with the key, as the gate reads them):
     both back to their unreviewed form, from any state, or write a verdict
     (a state other than requested) with a sha on `Head:` over that form. So a
     sha never stands beside a verdict given for another, nor beside none.
-    The auditor leaves both as they are: it runs beside the reviewer, and a
-    reset of its own would erase the reviewer's verdict.
+    The auditor leaves both as they are: it may run beside the reviewer, and
+    a reset of its own would erase the reviewer's verdict.
     While a record has no receipt (below) and its `Head:` names no sha, no
     reviewer or auditor has written on it, so it is still being opened: the
     session opening it, an interactive one or an implementer, may set its
@@ -215,10 +215,13 @@ def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
         return "Once on a record, the Audit: line stays for every later round (cross-review, \"Security audit\")."
     was, will = owned_state(before, "verdict"), owned_state(now, "verdict")
     if ROLE == "auditor" and was != will:
-        return ("Head: and Verdict: are the reviewer's, which runs beside the auditor; leave both as they "
+        return ("Head: and Verdict: are the reviewer's, which may run beside the auditor; leave both as they "
                 "are (cross-review's audit.md, step 1).")
     verdict_over_unreviewed = was == UNREVIEWED and will[0] not in ("", UNREVIEWED[0]) and will[1] != "-"
     if ROLE == "reviewer" and was != will and will != UNREVIEWED and not verdict_over_unreviewed:
+        if was == UNREVIEWED:
+            return ("Head: takes a sha only beside a verdict: write `Head: <sha>` and `Verdict:` as findings, "
+                    "pass or blocked in one edit (cross-review's review.md, step 5).")
         return ("A verdict is written only over Head: and Verdict: in their unreviewed form, together with "
                 "the sha it is for, so no sha stands beside a verdict given for another. Set both back first, "
                 "`Head: <under review>` and `Verdict: requested` in one edit (cross-review's review.md, step 1).")
