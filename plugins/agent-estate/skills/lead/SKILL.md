@@ -67,7 +67,9 @@ subagents in one session merging onto an integration branch and one
 - **Every hand-off is a file path.** Facts on disk, never a summary in a prompt.
   Load `scratch-issue-tracker` for the layout.
 - **Write scope is on the launch line**: the allowlists in `lead.md`'s L2
-  and L3, and the tool list in `pi.md`.
+  and L3, and the tool list in `pi.md`; and so is each session's role,
+  `AGENT_ESTATE_ROLE`, by which the `record-guard` hook keeps the lines in
+  the table below with the role that writes them.
 - **Nothing is closed by argument.** A finding closes on a counter-fact at
   `file:line`, a scope dispute on a spec line, a challenge on an amended ticket.
 - **The lead reads states, not work.** From a finished run it reads the log's
@@ -118,5 +120,7 @@ changing one is a round (below).
 - `Accepted: yes` names the same head sha, written by L from running the
   criteria, not from the diff or the implementer's report, and that sha is
   folded onto the ticket's batch branch.
-- No role wrote a line that belongs to another. If one did, the line is void and
-  its owner rewrites it.
+- No role wrote a line that belongs to another. The `record-guard` hook
+  refuses that through the editing tools, and the gate counts a verdict only
+  with the receipt its reviewer left (`cross-review`, "Why a record"). A line
+  that got past both is void, and its owner rewrites it.

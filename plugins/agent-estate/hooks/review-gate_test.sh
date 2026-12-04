@@ -24,11 +24,29 @@ printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$M" > "$T/repo/.scratch/
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 
 fail=0
+# Writes, for every record, the receipts record-guard.py leaves when a reviewer and an
+# auditor write its lines, so that the records alone decide; RECEIPTS=off skips it.
+receipts() {
+    local r name
+    [ "${RECEIPTS:-}" = off ] && return
+    rm -rf "$T/repo/.scratch/reviews/receipts"
+    mkdir -p "$T/repo/.scratch/reviews/receipts"
+    for r in "$T/repo/.scratch/reviews/"*.md; do
+        [ -r "$r" ] || continue
+        name=$(basename "$r")
+        sed -nE '/^Verdict:/{s/^Verdict:[ \t]*([a-z-]*).*/\1/p;q}' "$r" | while read -r v; do
+            printf 'verdict %s %s s t\n' "$v" "$(sed -nE '/^Head:/{s/^Head:[ \t]*([0-9a-f]{7,40}).*/\1/p;q}' "$r" | grep . || echo -)"
+        done >> "$T/repo/.scratch/reviews/receipts/$name"
+        sed -nE '/^Audit:/{s/^Audit:[ \t]*([a-z-]*)[ \t]*([0-9a-f]{7,40})?.*/audit \1 \2/p;q}' "$r" \
+            | awk '{print $1, $2, ($3 == "" ? "-" : $3), "s", "t"}' >> "$T/repo/.scratch/reviews/receipts/$name"
+    done
+}
 # expected exit (0 pushed, 1 refused), directory, push arguments; REVIEW_GATE
 # may be set in the environment of the call.
 check() {
     local want=$1 dir=$2 out rc
     shift 2
+    receipts
     out=$(git -C "$dir" push -q "$@" 2>&1)
     rc=$?
     [ "$rc" = 0 ] || rc=1
@@ -47,13 +65,18 @@ check 0 "$R" origin main            # up to date: no ref to update
 REVIEW_GATE=off check 0 "$R" origin b
 check 0 "$R" origin :b              # a deletion sends no commit
 check 0 "$T/plain" origin main:plain
-# A record the gate cannot read fails open.
-chmod 000 "$T/repo/.scratch/reviews/02-b.md"
-check 0 "$R" origin b:unreadable
-chmod 644 "$T/repo/.scratch/reviews/02-b.md"
-g -C "$R" push -q origin :unreadable
 
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+# A record, a records directory or a .scratch the gate cannot read passes
+# nothing, though 02-b.md passes b: the working tree is the gated session's to
+# change, so a chmod there must not open the gate.
+receipts
+for p in .scratch/reviews/02-b.md .scratch/reviews .scratch; do
+    chmod 000 "$T/repo/$p"
+    RECEIPTS=off check 1 "$R" origin b:unreadable
+    chmod 755 "$T/repo/$p"
+done
+chmod 644 "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$W" -u origin b
 check 0 "$R" origin v1
 # A worktree with a .scratch/reviews of its own still reads the main checkout's.
@@ -124,6 +147,25 @@ printf 'Head: %s\nVerdict: pass\nAudit: findings %s\n' "$B" "$B" > "$T/repo/.scr
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/03-b-again.md"
 check 1 "$R" origin b:vetoed
 rm "$T/repo/.scratch/reviews/03-b-again.md"
+
+# A verdict counts only with a reviewer's receipt that says the same, an audit only with an
+# auditor's: none, an older one, or one for another head passes nothing.
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+rm -rf "$T/repo/.scratch/reviews/receipts"
+RECEIPTS=off check 1 "$R" origin b:no-receipt
+mkdir -p "$T/repo/.scratch/reviews/receipts"
+printf 'verdict pass %s s t\nverdict findings %s s t\n' "$B" "$B" > "$T/repo/.scratch/reviews/receipts/02-b.md"
+RECEIPTS=off check 1 "$R" origin b:receipt-findings
+printf 'verdict pass %s s t\n' "$M" > "$T/repo/.scratch/reviews/receipts/02-b.md"
+RECEIPTS=off check 1 "$R" origin b:receipt-other-head
+printf 'verdict findings %s s t\nverdict pass %s s t\n' "$B" "$B" > "$T/repo/.scratch/reviews/receipts/02-b.md"
+RECEIPTS=off check 0 "$R" origin b:receipted
+g -C "$R" push -q origin :receipted
+printf 'Head: %s\nVerdict: pass\nAudit: pass %s\n' "$B" "$B" > "$T/repo/.scratch/reviews/02-b.md"
+RECEIPTS=off check 1 "$R" origin b:no-audit-receipt
+printf 'verdict pass %s s t\naudit pass %s s t\n' "$B" "$B" >> "$T/repo/.scratch/reviews/receipts/02-b.md"
+RECEIPTS=off check 0 "$R" origin b:audit-receipted
+g -C "$R" push -q origin :audit-receipted
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: findings\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 
 # A tag on a commit already on the remote's default branch (refs/remotes/origin/HEAD) needs no

@@ -9,7 +9,7 @@ Verdict: requested
 Opened: YYYY-MM-DD
 Reviewer: <not yet reviewed>
 Passes: <not yet reviewed>
-Audit: requested  <only when a security audit is due; otherwise delete this line>
+Audit: requested
 
 ## Files
 
@@ -36,7 +36,8 @@ Disposition: open
 ## Security audit
 
 <the auditor's: which checks applied and which did not, then S1, S2, … in the
-findings' shape, with Pass: security-audit. Delete with the Audit line.>
+findings' shape, with Pass: security-audit. When no audit is due (SKILL.md,
+"Security audit"), delete this section and the Audit line above.>
 
 ## Could not verify
 

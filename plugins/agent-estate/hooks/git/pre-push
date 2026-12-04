@@ -14,6 +14,15 @@ hands this hook every ref the push updates, so what is checked is exactly what
 is sent, however the command was written. Opt a repo in with
 `mkdir -p <main checkout>/.scratch/reviews` (the cross-review skill, "The gate").
 
+A record's `Verdict: pass` with its `Head:`, and its `Audit: pass <sha>`,
+count only when the last receipt of that kind in receipts/<record name>,
+beside the record, says the same: the receipt the PreToolUse hook
+../record-guard.py leaves when a session launched as the reviewer or the
+auditor writes the line (its docstring has the format and the limit). A line
+with no such receipt passes nothing, so a verdict typed by anyone else does
+not open the gate. A record whose due audit has no matching receipt still
+vetoes its `Head:`.
+
 Only Claude's commands reach it: ../git-hooks-path.sh, a SessionStart hook,
 sets core.hooksPath to this directory through GIT_CONFIG_COUNT in the
 environment of the commands Claude runs, so the user's own
@@ -42,7 +51,11 @@ like the records, they are trusted, not verified.
 
 Fails open, deliberately: an error in the gate itself allows the push, with a
 warning. A gate that cannot prove a push is unreviewed must not be the reason
-it cannot happen. Exit 1 refuses, with the reason on stderr, which git prints
+it cannot happen. A record, receipts file or records directory it cannot
+read is not such an error but passes nothing, and a .scratch it cannot look
+into counts as opted in: the files sit in a working tree the
+session being gated can change, so one `mkdir` or `chmod` there must not open
+the gate. Exit 1 refuses, with the reason on stderr, which git prints
 and Claude reads.
 """
 
@@ -100,6 +113,34 @@ def low_stakes(text: str) -> bool:
             and not any(re.search(r"\bhigh\b", line, re.I) for line in starts))
 
 
+def receipts(path: str) -> dict[str, tuple[str, str]]:
+    """The last receipt of each kind in the receipts file at path, as
+    {"verdict" | "audit": (state, sha)}, sha `-` for none; {} when there is no
+    such file or it cannot be read. ../record-guard.py writes them."""
+    last = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                words = line.split()
+                if len(words) >= 3 and words[0] in ("verdict", "audit"):
+                    last[words[0]] = (words[1], words[2])
+    except OSError:
+        return {}
+    return last
+
+
+def opted_in(reviews: str) -> bool:
+    """Whether the records directory reviews exists, or cannot be told not to:
+    True when stat fails for any reason but its absence."""
+    try:
+        os.stat(reviews)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True  # a .scratch made unsearchable: refuse rather than read it as opted out
+    return os.path.isdir(reviews)
+
+
 def records(reviews: list[str]) -> tuple[list[str], list[str], list[str]]:
     """What the records in the directories reviews say, as three lists: the
     heads they pass, the heads whose due audit has not passed, and a one-line
@@ -107,31 +148,49 @@ def records(reviews: list[str]) -> tuple[list[str], list[str], list[str]]:
 
     A record passes its head with `Verdict: pass` and, when an audit is due
     (it has an `Audit:` line, or not low_stakes(text)), `Audit: pass` for the
-    same sha as `Head:`. A record whose audit is due and has not passed names its
-    head in the second list, whatever its verdict."""
+    same sha as `Head:`, each only when its receipt (receipts()) says the same.
+    A record whose audit is due and has not passed names its head in the second
+    list, whatever its verdict. A record, or a directory, that cannot be read
+    is in neither list."""
     passed, unaudited, summary = [], [], []
     for d in reviews:
-        for name in sorted(os.listdir(d)):
+        try:
+            names = sorted(os.listdir(d))
+        except OSError as err:
+            summary.append(f"  {d} — unreadable, passes nothing: {err.strerror}")
+            continue
+        for name in names:
             if not name.endswith(".md"):
                 continue
-            with open(os.path.join(d, name), encoding="utf-8", errors="replace") as f:
-                text = f.read()
+            try:
+                with open(os.path.join(d, name), encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError as err:
+                summary.append(f"  {os.path.join(d, name)} — unreadable, passes nothing: {err.strerror}")
+                continue
             verdict = re.search(r"^Verdict:[ \t]*([a-z-]*)", text, re.M)
             head = re.search(r"^Head:[ \t]*([0-9a-f]{7,40})", text, re.M)
             verdict, head = verdict and verdict.group(1), head and head.group(1)
             audit = re.search(r"^Audit:[ \t]*([a-z-]*)[ \t]*([0-9a-f]{7,40})?", text, re.M)
+            receipt = receipts(os.path.join(d, "receipts", name))
             due = audit is not None or not low_stakes(text)
             audited = (audit is not None and audit.group(1) == "pass" and audit.group(2) is not None
                        and head is not None and same_commit(audit.group(2), head))
+            receipted = (verdict, head) == receipt.get("verdict")
+            audit_receipted = audit is not None and (audit.group(1), audit.group(2) or "-") == receipt.get("audit")
             line = f"  {os.path.join(d, name)} — Verdict: {verdict or 'unset'}, Head: {head or 'unset'}"
+            if verdict == "pass" and not receipted:
+                line += " (no reviewer's receipt)"
             if audit:
                 line += f", Audit: {audit.group(1) or 'unset'} {audit.group(2) or ''}".rstrip()
+                if audited and not audit_receipted:
+                    line += " (no auditor's receipt)"
             elif due:
                 line += ", Audit: missing (Stakes not normal or low)"
             summary.append(line)
-            if head and due and not audited:
+            if head and due and not (audited and audit_receipted):
                 unaudited.append(head)
-            elif verdict == "pass" and head:
+            elif verdict == "pass" and head and receipted:
                 passed.append(head)
     return passed, unaudited, summary
 
@@ -158,7 +217,7 @@ def check(updates: str, remote: str) -> Refusal | None:
         return None
     main = os.path.dirname(common) if os.path.basename(common) == ".git" else root
     reviews = [d for d in dict.fromkeys((os.path.join(main, ".scratch/reviews"), os.path.join(root, ".scratch/reviews")))
-               if os.path.isdir(d)]
+               if opted_in(d)]
     if not reviews:
         return None  # not opted in
     pushed = []
@@ -194,7 +253,7 @@ def message(refusal: Refusal) -> str:
         "  2. Launch the reviewer yourself as a SEPARATE headless session, in the",
         "     background, able to write its record and nothing else (the skill has",
         "     the full line, logging and monitoring):",
-        f"       cd {refusal.root} && claude -p \"/cross-review {reviews}/<record>.md\" \\",
+        f"       cd {refusal.root} && AGENT_ESTATE_ROLE=reviewer claude -p \"/cross-review {reviews}/<record>.md\" \\",
         "         --output-format stream-json --verbose \\",
         f"         --allowedTools Read Grep Glob Bash Skill Agent Task \"Edit(/{reviews}/**)\"",
         "     A record with an `Audit:` line gets the security auditor too, the same",
@@ -202,7 +261,9 @@ def message(refusal: Refusal) -> str:
         "  3. Adjudicate its findings here: fixed, deferred to TODO.md, or",
         "     rejected with a counter-fact at file:line.",
         "",
-        "Do not write the Head, Verdict or Audit lines yourself — those are the reviewer's and the auditor's.",
+        "Do not write the Head, Verdict or Audit lines yourself — those are the reviewer's and the auditor's,",
+        "and the gate counts them only with the receipt a session launched as reviewer or auditor leaves",
+        "(a record marked \"no reviewer's receipt\" needs a reviewer run, \"no auditor's receipt\" an auditor run).",
         "Do not add REVIEW_GATE=off; that bypass is the user's to type.",
     ]
     return "\n".join(lines)

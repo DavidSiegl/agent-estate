@@ -14,11 +14,14 @@ Bitbucket. A ticket is a file; its triage state is a line inside it.
 .scratch/
 ├── <feature-slug>/
 │   ├── spec.md                the spec
-│   └── issues/
-│       ├── 01-<slug>.md       one file per ticket, numbered from 01
-│       └── 02-<slug>.md
+│   ├── issues/
+│   │   ├── 01-<slug>.md       one file per ticket, numbered from 01
+│   │   └── 02-<slug>.md
+│   └── logs/                  a lead's implementer runs' output, NN.jsonl per ticket
 └── reviews/                   present only where the review gate is on
-    └── 01-<branch-slug>.md    one file per branch under review
+    ├── 01-<branch-slug>.md    one file per branch under review
+    ├── receipts/              written by the record-guard hook alone
+    └── logs/                  the reviewer and auditor runs' output
 ```
 
 - One feature per directory.

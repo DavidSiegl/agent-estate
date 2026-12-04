@@ -5,11 +5,17 @@ dispositions and rounds.
 
 As the reviewer, you did not write this code and you must not go looking for
 the reasoning behind it: read the record, the ticket it names, and the diff.
-Nothing else. The `Audit:` line and the `## Security audit` section are the
-auditor's.
+Nothing else, but in a later round the record's receipts, for where to start
+(`SKILL.md`'s Rounds). The `Audit:` line and the `## Security audit` section
+are the auditor's.
 
 1. Verify the record's `Base` still resolves and that `HEAD` is what you are
-   about to review. Note both in the record.
+   about to review. Note both in the round's section. If `Head:` names a sha
+   or `Verdict:` reads anything but `requested` (a later round, a record
+   reviewed before receipts, one another session half set back), first set
+   `Head:` back to `<under review>` and `Verdict:` to `requested`, in one edit: the
+   hook lets a verdict be written only over that form, so no sha stands
+   beside a verdict given for another.
 2. Run the passes the diff earns, at the depth `Stakes:` gives (`SKILL.md`'s
    Stakes table; in a later round, its Rounds). Run
    `/code-review <level> <Base>..<HEAD sha>`, plus the spec conformance pass
@@ -24,7 +30,12 @@ auditor's.
 4. Write the findings into the record, worst first, each with its severity,
    `file:line`, the concrete failure, and `Disposition: open`.
 5. Set `Head:` to the reviewed sha, `Reviewer:` to your model and the date, and
-   `Verdict:` to `findings`, `pass` or `blocked`.
+   `Verdict:` to `findings`, `pass` or `blocked`, `Head:` and `Verdict:` in one
+   edit with the Edit or Write tool: the receipt the gate needs is left only
+   by an edit through them, in a session launched as
+   `AGENT_ESTATE_ROLE=reviewer` (`SKILL.md`, "Why a record"). If the hook
+   refuses the edit for want of that role, it refuses every verdict alike:
+   stop and say in your reply that the launch line lacked it.
 
 **Read-only.** Do not fix what you find, do not commit, do not touch `TODO.md`.
 A reviewer that starts editing has stopped being independent, and the implementer

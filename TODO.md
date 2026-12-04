@@ -2,6 +2,12 @@
 
 ## Open issues
 
+- **The gate's opt-in lives in the tree the gated session controls.** A repo is gated only while
+  `.scratch/reviews/` exists in its main checkout, so a `mv` or `rm -r` of that directory, which no hook refuses,
+  turns the gate off for every push without a word; a chmod on it now refuses instead (review 29). Closes when the
+  opt-in is a setting the session does not write (a git config key, as `agent.trunkBased` is) and the gate refuses
+  a push from an opted-in repo whose records directory is gone. From review 29's audit, S6.
+
 - **With `ci: jenkins` and `automerge`, a draft marked ready waits for its next push.** The template's
   `automerge.yml` runs on a `status` event, and marking a draft ready makes Jenkins post none, so the pull request
   the README has an agent open as a draft (a Python gate's findings to weigh, or one kept for a human) does not
@@ -15,6 +21,24 @@
   rules exist to avoid) and opens no `cross-review` record, so the push gate refuses its branch. Closes when `lead`
   has a lighter mode (one implementer session taking a batch of small tickets, still reviewed and accepted per
   ticket) or a decision, recorded here, that the gap is not worth filling.
+
+- **Every parallel ticket after the first pays a review round to fold.** `lead`'s L6 folds by fast-forward only,
+  and all tickets of a wave branch from the same batch head, so once the first is folded each later one fails the
+  fast-forward even when nothing conflicts: resume its implementer to merge the batch, a reviewer round on the merge,
+  acceptance again. L2 serializes tickets that share a resource, not ones that share files. Closes when an
+  implementer merges the batch tip before it opens its record (mattpocock-skills' `/implement-spec` does), or a
+  verdict carries over a merge that leaves the ticket's patch unchanged (pstack's patch-id rule), and `lead.md`
+  says which.
+
+- **`lead` runs every role on the session's model.** The implementer, reviewer and auditor launch lines name no
+  `--model` or effort, so a mechanical ticket costs what a subtle one does; `open.md` only advises a different
+  reviewer model case by case. Closes when the launch lines take a model per role from one place, as pstack's
+  `pstack-models.md` sheet does, or a decision recorded here that one model is right.
+
+- **No shared design precedes a parallel wave.** Implementers each choose names and shapes for what their tickets
+  share, and the lead never reads code, so only `/code-review` sees two tickets naming one thing differently.
+  Closes when `lead`'s L1 fixes the shared types, names and seams in the spec before dispatch (pstack's `architect`,
+  or `design-it-twice`), or the spec-conformance pass checks the tickets of a batch against each other.
 
 - **This repo does not carry the setup its template gives other repos.** It keeps tickets and reviews under
   `.scratch/` but has no `CLAUDE.md`, no `docs/agents/` and no copier answers file, so mattpocock-skills'
