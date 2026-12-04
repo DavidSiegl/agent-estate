@@ -298,10 +298,11 @@ has no `Stakes:` line; that has a `Stakes:` line other than `Stakes: normal` or
 `Stakes: low` with at most one parenthesised reason; or that has any line
 starting with the word Stakes that mentions `high` (a raise written below the
 original or into it counts). The gate holds such a record to `Audit: pass`, so
-a forgotten line refuses the push rather than skipping the audit. Role 1 writes `Audit: requested` when `Stakes:` is `high`,
-when a ticket the record names carries `Security audit: yes`, or when the user
-asks for one. If the reviewer raises the stakes to `high`, the next round adds
-the line. Once on a record, it stays for every later round.
+a forgotten line refuses the push rather than skipping the audit. Role 1 writes
+`Audit: requested` when `Stakes:` is `high`, when a ticket the record names
+carries `Security audit: yes`, or when the user asks for one. If the reviewer
+raises the stakes to `high`, the next round adds the line. Once on a record, it
+stays for every later round.
 
 **As the auditor** (`/cross-review audit <record>`), read the record, its
 tickets and `git diff <Base>..<HEAD>` (in a later round whose previous `Audit:`

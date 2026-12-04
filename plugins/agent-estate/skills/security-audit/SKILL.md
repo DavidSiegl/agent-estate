@@ -26,9 +26,11 @@ The repo is the argument, else the current one. The report lives in the main
 checkout's `.scratch/`, also when you run in a linked worktree:
 
 ```bash
-ROOT=$(git rev-parse --show-toplevel) || exit 1
-MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)") || exit 1
-git -C "$MAIN" check-ignore -q .scratch || echo "no .scratch tracker"
+REPO=<the argument, or .>
+ROOT=$(git -C "$REPO" rev-parse --show-toplevel) || exit 1
+MAIN=$(dirname "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)") || exit 1
+# A path inside, since the usual `.scratch/` pattern matches only a directory that exists.
+git -C "$MAIN" check-ignore -q .scratch/x || echo "no .scratch tracker"
 AUDITS=$MAIN/.scratch/security-audits
 mkdir -p "$AUDITS/issues" || exit 1
 git -C "$ROOT" status --porcelain
@@ -40,13 +42,16 @@ to add `.scratch/` to `.gitignore` (`scratch-issue-tracker`, "Adopting it").
 
 The auditor reads the working tree, so the head it names must be what is on
 disk. With uncommitted changes, say so and ask whether to audit them as they
-are (the report then names the files) or wait for a commit.
+are or wait for a commit.
 
 Copy `templates/report.md` from this skill directory to
 `$AUDITS/<YYYY-MM-DD>.md` (`-2`, `-3`, … when the day already has one). Fill in
-`Repo`, `Head` (`git -C "$ROOT" rev-parse HEAD`), `Opened`, `Previous` (the
-newest earlier report) and `## Known`: every ticket under `$AUDITS/issues/`
-whose `Status:` is not `resolved` or `wontfix`. Nothing else: no summary of the
+`Repo`, `Head` (`git -C "$ROOT" rev-parse HEAD`), `Uncommitted` (the paths
+`git status` listed, or `none`), `Opened`, `Previous` (the report opened last,
+`ls -t "$AUDITS"/*.md | head -1`, since names sort `-10` before `-2`) and
+`## Known`: every ticket under `$AUDITS/issues/` whose `Status:` is not
+`resolved`, a `wontfix` one marked so, so a finding the user declined is named
+rather than ticketed again. Nothing else: no summary of the
 code and no suspicion of your own, for the reason `cross-review` keeps its
 record to facts.
 
@@ -61,16 +66,19 @@ cd "$ROOT" && claude -p "/security-audit run $REPORT" \
   > "$LOG" 2> "$LOG.err"
 ```
 
-With `run_in_background: true` and the sandbox disabled. `cross-review` Role 1
+First `touch "$LOG.start"`, which "Before finishing" checks against. Run it with
+`run_in_background: true`, the sandbox disabled, and a `timeout` of 7200000: a
+whole repo takes longer than a branch, a large one an hour, and a run cut off
+leaves the report at `Audit: requested`. `cross-review` Role 1
 explains each detail of that line (the absolute `Edit(/…)` rule, `Agent` and
 `Task` both, `--allowedTools` last), how to follow the run from its log, and how
 to tell a run that failed: here the check is the report's `Audit:` line, which
-must name the `Head:` sha. A whole repo takes longer than a branch; a large one
-can take an hour.
+must name the `Head:` sha. A `blocked` one goes to the user with its reason.
 
 In pi, the same run as `cross-review`'s "In pi" describes, with
-`"/skill:security-audit run $REPORT"` and `--tools read,grep,find,ls,bash,edit`;
-there the auditor writing only its report rests on this skill's instruction.
+`"/skill:security-audit run $REPORT"`, `--tools read,grep,find,ls,bash,edit` and
+a bash timeout of two hours; there the auditor writing only its report rests on
+this skill's instruction.
 
 ## 3 — Audit (the auditor)
 
@@ -78,7 +86,8 @@ Given `run <report>`, you are the auditor. Read the report, then the repo. You
 do not fix, commit, or write any file but the report.
 
 1. **Check the head.** `git rev-parse HEAD` must equal `Head:`; if not, set
-   `Audit: blocked <HEAD sha>` with the reason and stop. Write `Auditor:` (your
+   `Audit: blocked <the Head: sha>`, write the sha you found under
+   `## Not audited` as the reason, and stop. Write `Auditor:` (your
    model and the date).
 2. **Write the threat model first**, in `## Threat model`, from what the repo
    is and how it runs: its entry points (listeners, CLIs, hooks, CI workflows,
@@ -91,7 +100,8 @@ do not fix, commit, or write any file but the report.
    removed" reads as "present". Then two that a diff never shows:
    - **history**: a secret ever committed is still in every clone, even when a
      later commit deleted it (`git log -p --all -G '<pattern>'` for key, token
-     and password shapes, and for files named like `.env` or `*.pem`);
+     and password shapes, and `git log --all --name-only -- '*.pem' '*.key'
+     '**/.env' '**/.env.*'` for files named like one);
    - **dependencies**: lockfiles present and pinned, and the ecosystem's own
      advisory check where it is installed (`npm audit`, `pip-audit`,
      `cargo audit`, `govulncheck`); say which ran and which could not.
@@ -102,7 +112,9 @@ do not fix, commit, or write any file but the report.
 4. **Confirm each finding against the file** yourself, then record it under
    `## Findings` as `S1`, `S2`, … in the template's shape, worst first. A
    finding a ticket in `## Known` already covers is not recorded again: name
-   that ticket under its check instead, and say whether it still holds.
+   that ticket under its check instead, and say whether it still holds. A
+   secret is named by commit, path and kind, never by its value: the finding
+   is copied into a ticket that may be published.
 5. **Fill `## Checks`** (each check: applied, or why not) and `## Not audited`.
    A component you could not read (vendored, generated, needs a host) is named
    there, never dropped.
@@ -129,8 +141,11 @@ finding's `Ticket:` reads `none (<their answer>)`.
 
 Each ticket is `$AUDITS/issues/NN-<slug>.md`, numbered after the highest there,
 in the shape of `lead`'s `templates/ticket.md`, so `lead` can dispatch it and
-`open-tickets` lists it as `security-audits/NN`:
+`open-tickets` lists it as `security-audits/NN`. The report is its spec:
+`security-audits/` has no `spec.md`, and an implementer or a conformance pass
+reads the report's threat model and finding in its place.
 
+- `# NN — <the finding's title>`, and `Blocked by: none`.
 - `Status: ready-for-agent` when the fix is code in this repo that a test can
   check; `ready-for-human` when it needs a secret rotated, history rewritten, a
   host or a setting outside the repo.
@@ -139,7 +154,8 @@ in the shape of `lead`'s `templates/ticket.md`, so `lead` can dispatch it and
   `S<n>`. `## What`: its `Fix:`. `## Acceptance` stays the template's
   placeholder: it is `lead`'s to write.
 
-Write `Ticket: security-audits/NN` on each finding in the report.
+Write `Ticket: security-audits/NN` on each finding in the report, and
+`Ticket: none (nit)` on each `nit`.
 
 ## 5 — Report to the user (the caller)
 
@@ -151,6 +167,9 @@ wrong. Then offer `open-tickets` to pick what to fix. A `pass` is reported as
 ## Before finishing
 
 - The report's `Audit:` names its `Head:` sha, and the auditor wrote nothing
-  else: `git -C "$ROOT" status --porcelain` is as it was in step 1.
+  else: `git -C "$ROOT" status --porcelain` is as it was in step 1, and
+  `find "$MAIN/.scratch" -type f -newer "$LOG.start"` lists only the report
+  and tickets you wrote. Ignored paths elsewhere (`node_modules`, `.venv`) are
+  not checked; an advisory tool may have written them.
 - Every `blocking` and `should-fix` finding has a `Ticket:` line.
 - No ticket was written in a synced repo without the user's answer.

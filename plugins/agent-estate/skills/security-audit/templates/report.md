@@ -2,6 +2,7 @@
 
 Repo: <repo>
 Head: <sha audited>
+Uncommitted: <paths git status listed, or "none">
 Opened: YYYY-MM-DD
 Previous: <path of the last report under .scratch/security-audits/, or "none">
 Auditor: <not yet audited>
@@ -9,7 +10,8 @@ Audit: requested
 
 ## Known
 
-<open tickets under .scratch/security-audits/issues/, one path per line, or "none">
+<tickets under .scratch/security-audits/issues/ not resolved, one path per line,
+wontfix ones marked "(wontfix)", or "none">
 
 ## Threat model
 
@@ -28,7 +30,8 @@ two whole-repo checks, with applied or not and why>
 Severity: <blocking / should-fix / nit>
 File: <path>:<line>
 Pass: security-audit
-Failure: <who the attacker is, what they control, what they gain>
+Failure: <who the attacker is, what they control, what they gain; a secret by
+commit, path and kind, never its value>
 Fix: <one line, or "unclear: <what is unknown>">
 Ticket: <written by the session that launched the audit>
 
