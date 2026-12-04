@@ -32,7 +32,7 @@ lead reads *states*, not work, so it lasts the whole feature.
 | **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Batch:`, `Dispatch:`, rulings, `Accepted:`, a batch's pull request | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/`, `Ruling (L):` lines on a review record, and batch branches: making, fast-forwarding and pushing them — never code |
 | **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's lines `cross-review` Role 1 (`open.md`) fills in |
 | **Reviewer** (R) | `claude -p`, `cross-review` Role 2 (`review.md`) | findings, `Head:`, `Verdict:` | the diff, against the ticket | `.scratch/reviews/**` |
-| **Auditor** (A) | `claude -p`, `cross-review`'s "Security audit" | `S` findings, `Audit:` | the diff, for what it lets an attacker do | `.scratch/reviews/**` |
+| **Auditor** (A) | `claude -p`, `cross-review`'s auditor (`audit.md`) | `S` findings, `Audit:` | the diff, for what it lets an attacker do | `.scratch/reviews/**` |
 
 ## Which role you are
 
@@ -61,7 +61,7 @@ with `Batch: none`.
 - **Every hand-off is a file path.** Facts on disk, never a summary in a prompt.
   Load `scratch-issue-tracker` for the layout.
 - **Write scope is on the launch line**: the allowlists in `lead.md`'s L2
-  and L3.
+  and L3, and the tool list in `pi.md`.
 - **Nothing is closed by argument.** A finding closes on a counter-fact at
   `file:line`, a scope dispute on a spec line, a challenge on an amended ticket.
 - **The lead reads states, not work.** From a finished run it reads the log's

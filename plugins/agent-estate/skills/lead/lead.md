@@ -64,8 +64,8 @@ cd "$WT" && claude -p "/lead implement $TICKET" --session-id "$SID" \
 ```
 
 Each with `run_in_background: true` and the sandbox disabled, for the reasons
-`cross-review` gives for the reviewer's launch, whose launch-line notes also
-explain the absolute `Edit(/…)` rule, `Agent` and `Task` both, and
+`cross-review`'s `open.md` gives for the reviewer's launch, whose launch-line
+notes also explain the absolute `Edit(/…)` rule, `Agent` and `Task` both, and
 `--allowedTools` going last. The ticket lives in the main checkout because
 `.scratch/` is gitignored and a new worktree has none.
 
@@ -85,9 +85,9 @@ applies to every push.
 
 ## L3 — when an implementer exits
 
-First ask the log whether the run worked, as `cross-review` says for the
-reviewer's: `is_error`, a usage limit, `$LOG.err`. Then read the ticket's
-`Status:`.
+First ask the log whether the run worked, as `cross-review`'s `open.md` says
+for the reviewer's: `is_error`, a usage limit, `$LOG.err`. Then read the
+ticket's `Status:`.
 
 - **`needs-info`.** If the spec answers it, amend the ticket (a round,
   `SKILL.md`'s Rounds) and resume the implementer. If only the user can, ask

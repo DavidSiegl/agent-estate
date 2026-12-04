@@ -5,9 +5,8 @@ ticket's lines, rounds and the checks before finishing.
 
 ## I1 — challenge, implement, open the record (the implementer)
 
-Given `implement <ticket path>`, you are the implementer, in a worktree the lead
-made for you on a branch of its own: work and commit there, and make no other
-branch. The spec is the thing under test first.
+You work in a worktree the lead made for you, on a branch of its own: work and
+commit there, and make no other branch. The spec is the thing under test first.
 
 1. **Challenge before claiming.** Read the spec, the ticket, and every
    `file:line` the spec cites for it. Write `## Challenge` with anything of these three kinds:
