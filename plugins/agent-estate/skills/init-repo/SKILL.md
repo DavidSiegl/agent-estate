@@ -53,6 +53,12 @@ uvx copier update --trust --defaults                 # same answers, latest rele
 uvx copier update --trust --defaults -d review_gate=false   # change one answer
 ```
 
+First read `_src_path` in `.copier-answers.yml`: update renders from that template, and `--trust` runs its
+tasks on this host, outside any sandbox. Anyone whose change merged can have rewritten it. When it is anything
+but `gh:DavidSiegl/agent-estate`, show it to the user and update only once they confirm it is a template of
+theirs (a local checkout of this one, say). Refuse outright a relative path, or one inside the repo being updated:
+those are files any merged change can supply, so no answer makes them the user's.
+
 Both copy and update take the newest `vX.Y.Z` tag, not `main`: template work merged since the last tag
 reaches no repo until it is tagged (the README's "Changing the template"). A change you just merged into
 the template and want in a repo now is a tag for the user to push. `--vcs-ref=<sha>` is for a trial on a
