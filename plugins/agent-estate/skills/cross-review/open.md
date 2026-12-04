@@ -42,8 +42,8 @@ Run it with `run_in_background: true`, so the harness wakes you when it exits,
 and with the sandbox disabled: the nested CLI needs the API and its own
 `~/.claude` state. A review takes several minutes, longer at `high` stakes.
 
-When an audit is due, launch the auditor alongside it, in
-a second background run of the same line with `audit` before the record path and
+When an audit is due (see `SKILL.md`, "Security audit"), launch the auditor
+alongside it, in a second background run of the same line with `audit` before the record path and
 its own log:
 
 ```bash
@@ -111,6 +111,15 @@ outright, no prompt), which is what makes the reviewer's read-only rule (`review
 the reviewer can write its record and nothing else. It is a guard rail, not a
 sandbox, since `Bash` can still write a file. Swap the bare `Bash` for
 `"Bash(git *)"` when the diff is privileged enough to want that shut.
+
+### Should the reviewer run a different model?
+
+Model diversity decorrelates blind spots, which is the point of the exercise. It
+also costs: a weaker reviewer against a stronger implementer produces noise that
+the implementer then has to adjudicate. Default to the same model in a genuinely
+fresh context, and switch models when the diff is small and the blast radius is
+a production database — `--model sonnet` on the launch line above. Either way
+`Reviewer:` records which it was.
 
 When the user asks to run the reviewer themselves, print the same line without
 `-p`, the output flags and the redirects, and stop. Interactively the allowlist

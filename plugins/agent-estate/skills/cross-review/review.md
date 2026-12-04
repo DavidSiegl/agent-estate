@@ -47,13 +47,3 @@ When a ticket has an `## Acceptance` section (the `lead` skill's), add to that
 prompt: for each `A<n>`, name the test in the diff that covers it. A criterion
 with no covering test is a finding, `A3 has no covering test`, at the severity of
 the behaviour it leaves unverified.
-
-## Should the reviewer run a different model?
-
-Model diversity decorrelates blind spots, which is the point of the exercise. It
-also costs: a weaker reviewer against a stronger implementer produces noise that
-the implementer then has to adjudicate. Default to the same model in a genuinely
-fresh context, and switch models when the diff is small and the blast radius is
-a production database — `--model sonnet` on `open.md`'s launch line. Either way
-`Reviewer:` records which it was.
-

@@ -49,7 +49,7 @@
 
 - **In pi, a session started by `cross-review` or `lead` can write anywhere.** Claude Code's launch lines confine
   the reviewer and the auditor to their record (`Edit(/$REVIEWS/**)`) and keep the implementer off `spec.md`; pi has no per-path
-  permission rules, so there both rest on the skill's instruction (the skills' "In pi" passages say so). Closes
+  permission rules, so there both rest on the skill's instruction (`cross-review`'s `pi.md` and `lead`'s "In pi" say so). Closes
   when `plugins/agent-estate/pi/` enforces a write scope the launch line passes in (an environment variable its
   `tool_call` handler checks against write and edit paths), or pi gains path rules.
 

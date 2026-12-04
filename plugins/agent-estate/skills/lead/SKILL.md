@@ -30,8 +30,8 @@ lead reads *states*, not work, so it lasts the whole feature.
 | Role | Runs as | Produces | Validates | May write |
 |---|---|---|---|---|
 | **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Batch:`, `Dispatch:`, rulings, `Accepted:`, a batch's pull request | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/`, `Ruling (L):` lines on a review record, and batch branches: making, fast-forwarding and pushing them — never code |
-| **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's lines `cross-review` Role 1 fills in |
-| **Reviewer** (R) | `claude -p`, `cross-review` Role 2 | findings, `Head:`, `Verdict:` | the diff, against the ticket | `.scratch/reviews/**` |
+| **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's lines `cross-review` Role 1 (`open.md`) fills in |
+| **Reviewer** (R) | `claude -p`, `cross-review` Role 2 (`review.md`) | findings, `Head:`, `Verdict:` | the diff, against the ticket | `.scratch/reviews/**` |
 | **Auditor** (A) | `claude -p`, `cross-review`'s "Security audit" | `S` findings, `Audit:` | the diff, for what it lets an attacker do | `.scratch/reviews/**` |
 
 ## When it earns its cost
@@ -180,7 +180,7 @@ branch. The spec is the thing under test first.
 2. **Implement** via `ticket-generic`: claim, build, verify. Every `A<n>` gets a
    test where the lane has a test layer, and `## Comments` names which test
    covers which criterion, or says which has none and why.
-3. **Commit and open the review record**: `cross-review` Role 1, facts only,
+3. **Commit and open the review record**: `cross-review` Role 1 (`open.md`), facts only,
    with `Base:` the merge base with the ticket's `Batch:` branch
    (`git merge-base HEAD <batch>`) rather than the default branch, since the
    tickets folded onto it before this one passed their own records, and with
@@ -205,7 +205,7 @@ reviewer's: `is_error`, a usage limit, `$LOG.err`. Then read the ticket's
   finds, with `Base:` filled in: launch the
   reviewer, and the auditor when an audit is due (`cross-review`'s "Security
   audit" says when), with
-  `cross-review`'s Role 1 lines, `ROOT` being the worktree and `REVIEWS` the main
+  `cross-review`'s Role 1 lines (`open.md`), `ROOT` being the worktree and `REVIEWS` the main
   checkout's.
 - **Neither** (the run stopped half way): resume it once with "continue the
   ticket"; a second such stop goes to the user with the log's last error.

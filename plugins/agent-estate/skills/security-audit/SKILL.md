@@ -71,7 +71,7 @@ cd "$ROOT" && claude -p "/security-audit run $REPORT" \
 First `touch "$LOG.start"`, which "Before finishing" checks against. Run it with
 `run_in_background: true`, the sandbox disabled, and a `timeout` of 7200000: a
 whole repo takes longer than a branch, a large one an hour, and a run cut off
-leaves the report at `Audit: requested`. `cross-review` Role 1
+leaves the report at `Audit: requested`. `cross-review` Role 1 (`open.md`)
 explains each detail of that line (the absolute `Edit(/…)` rule, `Agent` and
 `Task` both, `--allowedTools` last), how to follow the run from its log, and how
 to tell a run that failed: here the check is the report's `Audit:` line, which
