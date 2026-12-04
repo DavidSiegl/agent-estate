@@ -65,13 +65,18 @@ check 0 "$R" origin main            # up to date: no ref to update
 REVIEW_GATE=off check 0 "$R" origin b
 check 0 "$R" origin :b              # a deletion sends no commit
 check 0 "$T/plain" origin main:plain
-# A record the gate cannot read passes nothing: the working tree is the gated
-# session's to change, so a chmod there must not open the gate.
-chmod 000 "$T/repo/.scratch/reviews/02-b.md"
-check 1 "$R" origin b:unreadable
-chmod 644 "$T/repo/.scratch/reviews/02-b.md"
 
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+# A record, a records directory or a .scratch the gate cannot read passes
+# nothing, though 02-b.md passes b: the working tree is the gated session's to
+# change, so a chmod there must not open the gate.
+receipts
+for p in .scratch/reviews/02-b.md .scratch/reviews .scratch; do
+    chmod 000 "$T/repo/$p"
+    RECEIPTS=off check 1 "$R" origin b:unreadable
+    chmod 755 "$T/repo/$p"
+done
+chmod 644 "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$W" -u origin b
 check 0 "$R" origin v1
 # A worktree with a .scratch/reviews of its own still reads the main checkout's.

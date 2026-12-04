@@ -28,8 +28,8 @@ the change was made:
    security-audit`, `Disposition: open`), where `Failure:` names who the
    attacker is, what they control, and what they gain.
 4. Set `Audit:` to `findings`, `pass` or `blocked`, followed by the sha audited,
-   with the Edit or Write tool, as the reviewer writes its verdict
-   (`review.md` step 5).
+   with the Edit or Write tool, the whole line in one edit, as the reviewer
+   writes its verdict (`review.md` step 5).
    The rest of the record — `Head:`, `Verdict:`, `Passes:` and the `Round N`
    findings — is the reviewer's.
 

@@ -2,6 +2,12 @@
 
 ## Open issues
 
+- **The gate's opt-in lives in the tree the gated session controls.** A repo is gated only while
+  `.scratch/reviews/` exists in its main checkout, so a `mv` or `rm -r` of that directory, which no hook refuses,
+  turns the gate off for every push without a word; a chmod on it now refuses instead (review 29). Closes when the
+  opt-in is a setting the session does not write (a git config key, as `agent.trunkBased` is) and the gate refuses
+  a push from an opted-in repo whose records directory is gone. From review 29's audit, S6.
+
 - **With `ci: jenkins` and `automerge`, a draft marked ready waits for its next push.** The template's
   `automerge.yml` runs on a `status` event, and marking a draft ready makes Jenkins post none, so the pull request
   the README has an agent open as a draft (a Python gate's findings to weigh, or one kept for a human) does not

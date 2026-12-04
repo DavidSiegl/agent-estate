@@ -42,9 +42,9 @@ Three consequences shape everything below:
   transcript is gone at the next `/clear`, and it was expensive to derive.
 - **The implementer never writes the `Head` or `Verdict` lines.** Those are the
   reviewer's, and `Audit:` past `requested` is the auditor's. Everything else in
-  the record is the implementer's to maintain, except that a `Stakes:` line
-  mentioning `high`, once written, stays unless the reviewer or the auditor
-  takes it off. The plugin's `record-guard` hook
+  the record is the implementer's to maintain, except that once a reviewer or
+  auditor has written on it, a `Stakes:` line mentioning `high` stays unless
+  one of them takes it off, and the `Audit:` line stays. The plugin's `record-guard` hook
   holds this: each launch line names its session's role in `AGENT_ESTATE_ROLE`,
   the hook refuses an edit of a line by a session that does not own it, and when
   the reviewer or the auditor writes its line, the hook leaves a receipt under

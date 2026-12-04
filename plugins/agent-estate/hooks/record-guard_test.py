@@ -74,22 +74,39 @@ class RecordGuard(unittest.TestCase):
         self.assertEqual(self.edit("Audit: requested", f"Audit: pass {SHA}", "reviewer"), 2)
         self.assertEqual(self.edit("Audit: requested", f"Audit: pass {SHA}", "auditor"), 0)
 
-    def test_an_audit_line_is_never_removed_but_by_the_auditor(self):
-        self.assertEqual(self.edit("Audit: requested\n", "", "implementer"), 2)
+    def reviewed(self):
+        """Gives the record the receipt a reviewer's first verdict leaves."""
+        receipts = self.record.parent / "receipts" / "01-b.md"
+        receipts.parent.mkdir(exist_ok=True)
+        receipts.write_text(f"verdict findings {SHA} s t\n")
+
+    def test_an_audit_line_once_reviewed_is_never_removed_but_by_the_auditor(self):
         self.assertEqual(self.edit("Audit: requested\n", "", "reviewer"), 2)
+        self.reviewed()
+        for role in ("", "implementer"):
+            self.assertEqual(self.edit("Audit: requested\n", "", role), 2, role)
         self.record.write_text(RECORD.replace("Audit: requested", f"Audit: findings {SHA}"))
-        self.assertEqual(self.edit(f"Audit: findings {SHA}\n", ""), 2)
+        for role in ("", "implementer"):
+            self.assertEqual(self.edit(f"Audit: findings {SHA}\n", "", role), 2, role)
+            # Back to requested, which could then be dropped.
+            self.assertEqual(self.edit(f"findings {SHA}", "requested", role), 2, role)
+        self.assertEqual(self.edit(f"findings {SHA}", f"pass {SHA}", "auditor"), 0)
 
     def test_the_session_that_opens_a_record_drops_an_audit_not_due(self):
         # The template's line, copied whole and then deleted when no audit is due.
         template = (HERE.parent / "skills/cross-review/templates/record.md").read_text()
         self.record.unlink()
-        rc, err = self.hook("Write", {"file_path": str(self.record), "content": template})
-        self.assertEqual(rc, 0, err)
-        self.assertEqual(self.edit("Audit: requested\n", ""), 0)
+        for role in ("", "implementer"):
+            self.record.unlink(missing_ok=True)
+            rc, err = self.hook("Write", {"file_path": str(self.record), "content": template}, role)
+            self.assertEqual(rc, 0, err)
+            self.record.write_text(template)
+            self.assertEqual(self.edit("<high / normal / low>", "normal", role), 0, role)
+            self.assertEqual(self.edit("Audit: requested\n", "", role), 0, role)
 
     def test_a_high_stakes_line_stays_with_the_reviewer_and_auditor(self):
         self.record.write_text(RECORD + "Stakes: high (raised: y)\n")
+        self.reviewed()
         for role in ("", "implementer"):
             self.assertEqual(self.edit("Stakes: high (raised: y)\n", "", role), 2, role)
             self.assertEqual(self.edit("high (raised: y)", "normal", role), 2, role)
@@ -156,7 +173,7 @@ class RecordGuard(unittest.TestCase):
 
     def test_the_reviewer_leaves_a_receipt_the_gate_reads(self):
         self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
-        post = {"file_path": str(self.record), "old_string": "x", "new_string": "Verdict: pass"}
+        post = {"file_path": str(self.record), "old_string": "x", "new_string": f"Head: {SHA}\nVerdict: pass"}
         for _ in range(2):  # a second write that changes nothing adds no line
             self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse")[0], 0)
         receipts = self.record.parent / "receipts" / "01-b.md"
@@ -170,15 +187,32 @@ class RecordGuard(unittest.TestCase):
     def test_a_receipt_only_for_a_line_the_session_wrote(self):
         self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
         post = {"file_path": str(self.record), "old_string": "x", "new_string": "### F1 — y"}
-        self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse")[0], 0)
+        self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse")[0], 2)
         self.assertFalse((self.record.parent / "receipts").exists())
+
+    def test_a_reviewer_receipt_needs_head_and_verdict_written_together(self):
+        receipts = self.record.parent / "receipts" / "01-b.md"
+        receipts.parent.mkdir()
+        receipts.write_text(f"verdict pass {SHA} s t\n")
+        new = "fedcba9876543210fedcba9876543210fedcba98"
+        # Head moved alone over a previous round's pass: the pass is not this reviewer's.
+        self.record.write_text(RECORD.replace("<not yet reviewed>", new).replace("requested\nAudit", "pass\nAudit"))
+        rc, err = self.hook("Edit", {"file_path": str(self.record), "old_string": "x", "new_string": f"Head: {new}"},
+                            "reviewer", "PostToolUse")
+        self.assertEqual(rc, 2)
+        self.assertIn("together", err)
+        # A fragment of the Verdict line: reported, not receipted.
+        rc, _ = self.hook("Edit", {"file_path": str(self.record), "old_string": "x", "new_string": "pass\nAudit"},
+                          "reviewer", "PostToolUse")
+        self.assertEqual(rc, 2)
+        self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA)})
 
     def test_a_receipt_after_an_undecodable_one(self):
         receipts = self.record.parent / "receipts" / "01-b.md"
         receipts.parent.mkdir()
         receipts.write_bytes(b"verdict requested - \xff t\n")
         self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
-        post = {"file_path": str(self.record), "old_string": "x", "new_string": "Verdict: pass"}
+        post = {"file_path": str(self.record), "old_string": "x", "new_string": f"Head: {SHA}\nVerdict: pass"}
         self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse"), (0, ""))
         self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA)})
 
