@@ -161,33 +161,37 @@ reviewed. So a fix means another round: append `## Round N` to the record,
 launch a fresh reviewer on it the same way as Role 1 (`open.md`), and let it
 update `Head` and `Verdict`. A record whose audit is due gets a fresh auditor in
 every round too, which checks its own findings' dispositions, then audits the
-fix range, `<sha on the previous Audit: line>..<new HEAD sha>`, in place of the
-whole branch (when that line names no sha, no auditor has read the branch yet,
-and it reads `<Base>..<new HEAD sha>`), and writes `Audit:` for the new head.
+fix range, `<previous audit sha>..<new HEAD sha>`, in place of the whole
+branch, and writes `Audit:` for the new head.
+
+**Each reader starts where it last read, as only it could have recorded.** The
+reviewer's previous Head is the sha on the last `verdict findings` or
+`verdict pass` line of `receipts/<record name>` beside the record; the auditor's
+previous audit sha is the sha on the `Audit:` line when that line reads
+`findings` or `pass`. Those name a head that reader read, and no session but
+that reader writes them (receipts only the hook, `Audit:` only the auditor). A
+`blocked` sha was not read, a round's section is the implementer's to edit, and
+`Head:` was set back at step 1, so none of those counts. Where there is no
+such sha (no reviewer or auditor has read this record since receipts began, or
+its last round stopped before a verdict), the reader reads the whole branch,
+`<Base>..<new HEAD sha>`.
 
 **A later round reviews the fix, not the branch again.** The reviewer checks
-that each disposition holds at the new head, then reviews the diff since the
-last reviewed head (`<previous Head>..<new HEAD sha>`, the range form of
+that each disposition holds at the new head, then reviews the diff since its
+previous Head (`<previous Head>..<new HEAD sha>`, the range form of
 `review.md` step 2), and records a new finding only at a severity the Stakes
 table allows for later rounds. Anything below that bar, or in code the fix did
 not touch, goes under "Raised and not recorded" with one line each. Which passes
-to re-run is the reviewer's call, not the author of the fix's. Step 1 sets
-`Head:` back, so the previous Head is the sha on the last `verdict` line of
-`receipts/<record name>` that names one, since no session edits that file; on a
-record reviewed before receipts, where no line names one, the HEAD the previous
-round's section names as reviewed; and where both exist and differ, their
-`git merge-base`, so a section edited to name a later commit widens the range
-rather than narrowing it.
+to re-run is the reviewer's call, not the author of the fix's.
 
 **A round that only merges in a reviewed branch reviews the resolution.** When
 the new head is a merge of exactly two parents (`<merge sha>^3` does not
-resolve), whose first parent is the last sha this reader read (the reviewer's
-previous Head, as above; the auditor's sha on the previous `Audit:` line) and whose
-second is an ancestor of `origin/<default>` or the `Head:` of a passed record
+resolve), whose first parent is the reader's previous Head or previous audit
+sha (above) and whose second is an ancestor of `origin/<default>` or the `Head:` of a passed record
 (`lead`'s batch branch), the reader reads only what the merge itself decided,
 `git show --remerge-diff <merge sha>`, instead of the range, which would hold
 the other branch's already-reviewed changes. Each reader checks all three
-first: when any fails, or the auditor's `Audit:` line names no sha yet, a
+first: when any fails, or the reader has no such sha, a
 commit this reader never read may sit behind the merge, and it reads its range
 as in any other round. A clean merge shows nothing; they check
 that and pass it. What the two sides break together without conflicting is

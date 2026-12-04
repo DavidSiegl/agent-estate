@@ -4,8 +4,8 @@ Part of `cross-review`; `SKILL.md` beside this file has the record, stakes,
 when an audit is due, dispositions and rounds.
 
 **As the auditor** (`/cross-review audit <record>`), read the record, its
-tickets and `git diff <Base>..<HEAD>` (in a later round whose previous `Audit:`
-line names a sha, the range `SKILL.md`'s Rounds gives), and nothing about why
+tickets and `git diff <Base>..<HEAD>` (in a later round, the range `SKILL.md`'s
+Rounds gives), and nothing about why
 the change was made:
 
 1. Check `Base` resolves and that `HEAD` is the branch head you are about to audit,
