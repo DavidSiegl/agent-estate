@@ -8,8 +8,9 @@ HOOK=$(cd "$(dirname "$0")" && pwd)/context-handover.sh
 # The cases plant 250000 tokens: past the soft threshold, short of the hard one.
 export CLAUDE_HANDOVER_SOFT_TOKENS=200000 CLAUDE_HANDOVER_HARD_TOKENS=350000
 T=$(mktemp -d) || exit 1
-# Session ids start with mktemp's random suffix, not the pid: the case below
-# plants files in the shared /tmp, under names no other user may guess first.
+# Session ids start with mktemp's random suffix, so runs do not collide. It is
+# no secret ($T is listed in /tmp): what keeps another user's file from being
+# written through is the planting case's refusal of a name that already exists.
 run=${T##*.}
 trap 'chmod -R u+rwX "$T"; rm -rf "$T"; rm -f /tmp/claude-context-tokens-"$run"-* /tmp/claude-handover-nudged-"$run"-*' EXIT
 fail=0
