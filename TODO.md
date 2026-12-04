@@ -9,23 +9,26 @@
   those helpers' messages name what the caller calls the commit, if that costs less than the parameter it seems to
   need.
 
-- **Four skills do the job of a mattpocock-skills skill without saying how they differ.** `handover` and
-  `/handoff` both write a document for a fresh context to continue from (`handover` is hook-driven and read back after
-  `/clear`; `/handoff` writes to `$TMPDIR` for another agent). `spec-generic` covers `/grill-with-docs`, `/to-spec`
-  and `/to-tickets` in one pass, interviewing where `/to-spec` refuses to. `ticket-generic` and `/implement` both
-  implement a ticket. `lead` and `/implement-spec` both build a spec's tickets in parallel from one coordinating
-  session (`lead` dispatches headless implementer sessions and accepts each ticket itself; `/implement-spec` runs
-  implementer subagents onto one integration branch), and `/chief-of-staff`, still under pocock's `in-progress/`,
-  coordinates subagents toward a long-running goal. The pocock ones only run when typed, so they never compete for a trigger, but a user or agent
-  picking between them has nothing to go on. Closes when each pair is either merged into one, or the estate skill's
-  description names the pocock one and when to prefer each, as `deep-modules` and `design-it-twice` do for
-  `codebase-design`.
+- **Four skills do the job of a mattpocock-skills skill without saying how they differ.** `handover`, `/handoff` and
+  `/claude-handoff` all write a document for a fresh context to continue from (`handover` is hook-driven and read back
+  after `/clear`; `/handoff` writes to `$TMPDIR` for another agent; `/claude-handoff`, under pocock's `in-progress/`,
+  starts a background agent on it at once). `spec-generic` covers `/grill-with-docs`, `/to-spec` and `/to-tickets` in
+  one pass, interviewing where `/to-spec` refuses to. `ticket-generic` and `/implement` both implement a ticket. `lead`
+  and `/implement-spec` both build a spec's tickets in parallel from one coordinating session (`lead` dispatches
+  headless implementer sessions and accepts each ticket itself; `/implement-spec` runs implementer subagents onto one
+  integration branch), and `/chief-of-staff`, also under `in-progress/`, coordinates subagents toward a long-running
+  goal. The pocock ones only run when typed, so they never compete for a trigger, but a user or agent picking between
+  them has nothing to go on. Closes for an estate skill when it is merged with its pocock counterparts, or when its
+  description names every pocock skill set beside it here and when to prefer each, as `deep-modules` and
+  `design-it-twice` do for `codebase-design`.
 
-- **The template's `docs/agents/` is a fork with no record of what it forked.** `template/docs/agents/domain.md` and
-  `triage-labels.md.jinja` started as `/setup-matt-pocock-skills`' seed files (`domain.md`, `triage-labels.md`;
-  1.3.1 is installed now) and have since been rewrapped and changed (the scratch tracker's `Status:` values, ADRs
-  deferring to an existing design document), but nothing names the upstream version they were taken from, so an
-  upstream change to the seeds cannot be told from a local one. Closes when the template records that version
+- **The template's `docs/agents/` is a fork with no record of what it forked.** All three of its seed-derived files
+  started as `/setup-matt-pocock-skills`' seed files (1.3.1 is installed now): `domain.md` from `domain.md`,
+  `triage-labels.md.jinja` from `triage-labels.md`, and `issue-tracker.md.jinja` from `issue-tracker-github.md` (its
+  GitHub branch, rewrapped) and `issue-tracker-local.md` (its scratch branch replaces it but keeps "Pull requests as a
+  triage surface"). They have since been rewrapped and changed (the scratch tracker's `Status:` values, ADRs deferring
+  to an existing design document), but nothing names the upstream version they were taken from, so an upstream change
+  to the seeds cannot be told from a local one. Closes when the template records that version for all three
   (`docs/agents/README.md.jinja`, or a comment in each file) and the diff against it is checked when the plugin
   updates, or the files are rewritten as the estate's own and stop tracking upstream.
 
