@@ -1,10 +1,10 @@
 """What the PreToolUse(Bash) hooks that check a pull request before it opens
 (readme-sync.py, plugin-version.py) share: recognising a Claude `gh pr create`
-into the default branch, and the ref its changes are measured from.
+into the default branch, and the range of commits it would propose.
 
 The match is plain text, as in no-verify-push.sh: the repo is the hook's cwd,
-`--head` is ignored, and a pull request opened any other way than a literal
-`gh pr create` is not seen.
+and a pull request opened any other way than a literal `gh pr create` is not
+seen.
 """
 import re
 import shlex
@@ -20,17 +20,21 @@ def git(root: str, *args: str) -> str:
                           text=True, check=True).stdout
 
 
-def pull_request_base(payload: dict) -> tuple[str, str] | None:
-    """(repo toplevel, base ref) when the hook payload's `tool_input.command`
-    opens a pull request into the default branch of the repo at its `cwd`;
-    None otherwise.
+def pull_request_range(payload: dict) -> tuple[str, str, str] | None:
+    """(repo toplevel, base ref, head ref) when the hook payload's
+    `tool_input.command` opens a pull request into the default branch of the
+    repo at its `cwd`; None otherwise. The pull request's changes are
+    `BASE_REF...HEAD_REF`.
 
     The pull request's base is `--base`/`-B` from the command, else the default
     branch (origin/HEAD, else `main`); a base other than the default branch
     gives None. The base ref is origin/<base> when it exists, else the local
-    <base>, else None. Its changes are then `BASE_REF...HEAD`. Malformed input
-    and any git failure (no git, not a work tree) give None too, so a hook built
-    on this lets the command through whenever it cannot tell.
+    <base>, else None. The head is `--head`/`-H` from the command, an `owner:`
+    prefix dropped, as the local branch of that name, else origin/<head>, else
+    None; with no `--head` it is `HEAD`, the cwd's checkout, which is what
+    `gh` proposes then. Malformed input and any git failure (no git, not a work
+    tree) give None too, so a hook built on this lets the command through
+    whenever it cannot tell.
     """
     try:
         cmd = payload.get("tool_input", {}).get("command") or ""
@@ -42,12 +46,19 @@ def pull_request_base(payload: dict) -> tuple[str, str] | None:
     try:
         root = git(cwd, "rev-parse", "--show-toplevel").strip()
         default = _default_branch(root)
-        if (_base_of(cmd) or default) != default:
+        if (_option(cmd, "--base", "-B") or default) != default:
             return None
-        ref = next((r for r in (f"origin/{default}", default) if _has_ref(root, r)), None)
+        base = next((r for r in (f"origin/{default}", default) if _has_ref(root, r)), None)
+        named = _option(cmd, "--head", "-H")
+        if named is None:
+            head = "HEAD"
+        else:
+            named = named.split(":", 1)[-1]
+            head = next((r for r in (f"refs/heads/{named}", f"refs/remotes/origin/{named}")
+                         if _has_ref(root, r)), None)
     except (OSError, subprocess.CalledProcessError):
         return None
-    return (root, ref) if ref else None
+    return (root, base, head) if base and head else None
 
 
 def _has_ref(root: str, ref: str) -> bool:
@@ -55,17 +66,18 @@ def _has_ref(root: str, ref: str) -> bool:
                           capture_output=True).returncode == 0
 
 
-def _base_of(cmd: str) -> str | None:
-    """The `--base`/`-B` the command names, or None when it names none."""
+def _option(cmd: str, long: str, short: str) -> str | None:
+    """The value the command gives option long (or short), or None when it
+    gives none."""
     try:
         words = shlex.split(cmd)
     except ValueError:
         words = cmd.split()
     for i, w in enumerate(words):
-        if w in ("--base", "-B") and i + 1 < len(words):
+        if w in (long, short) and i + 1 < len(words):
             return words[i + 1]
-        if w.startswith("--base="):
-            return w.removeprefix("--base=")
+        if w.startswith(long + "="):
+            return w.removeprefix(long + "=")
     return None
 
 

@@ -16,8 +16,8 @@ marketplace copy was several pull requests and a new skill ahead.
 As the hook it reads the hook's JSON on stdin (`tool_input.command`, `cwd`),
 and catches a Claude `gh pr create` before the pull request exists. Exits 0 to
 let the command run; exits 2 with the reason on stderr to refuse it. Which
-commands are checked, and the base their changes are measured from, is
-pr_create.pull_request_base's rule.
+commands are checked, and the range of commits judged, is
+pr_create.pull_request_range's rule.
 
 With BASE and HEAD, any revisions of the repo in the cwd (a pull request's base
 and head commits), it judges the change from their merge base to HEAD, so it
@@ -39,7 +39,7 @@ import json
 import subprocess
 import sys
 
-from pr_create import git, pull_request_base
+from pr_create import git, pull_request_range
 
 MANIFEST = ".claude-plugin/plugin.json"
 
@@ -101,7 +101,7 @@ def refusal(found: list[str], then: str) -> str:
 def hook() -> int:
     """The PreToolUse hook's exit status for the payload on stdin."""
     try:
-        pr = pull_request_base(json.load(sys.stdin))
+        pr = pull_request_range(json.load(sys.stdin))
     except ValueError:
         return 0
     if pr is None:

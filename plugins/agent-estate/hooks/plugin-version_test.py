@@ -55,6 +55,13 @@ class PluginVersion(Scratch):
         r = subprocess.run([HOOK], input=payload, capture_output=True, text=True)
         return r.returncode, r.stderr
 
+    def test_head_names_the_branch_judged(self):
+        # As lead opens a batch's pull request: from a checkout on main, naming the branch.
+        self.commit("plugins/p/skills/a/SKILL.md")
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.hook("gh pr create --head b --fill")[0], 2)
+        self.assertEqual(self.hook("gh pr create -H b --fill")[0], 2)
+
     def test_plugin_change_without_raise_refused(self):
         self.commit("plugins/p/skills/a/SKILL.md")
         rc, err = self.hook()

@@ -3,6 +3,7 @@
 Status: needs-triage
 Blocked by: <NN, NN | none>
 Security audit: <yes | no>
+Batch: <branch, the feature slug unless the lead split the feature | none for ready-for-human>
 Dispatch: none
 Accepted: not yet
 

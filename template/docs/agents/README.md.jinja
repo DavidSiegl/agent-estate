@@ -84,6 +84,10 @@ auto-merge, which merges `main` into its branch, so pull before pushing more to 
 
 Pull requests are merged by a human.
 {%- endif %}
+
+Every push to a pull request's branch builds it again{% if ci == 'jenkins' %}, and so does a push of a branch with no
+pull request{% endif %}. So related changes go in one pull request, pushed once it is whole (the `trunk-based` skill,
+"The branch lifecycle").
 {%- endif %}
 {%- if release %}
 

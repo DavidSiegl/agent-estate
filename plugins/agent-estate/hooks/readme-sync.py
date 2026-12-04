@@ -7,13 +7,14 @@ before it can merge stale.
 Reads the hook's JSON on stdin (`tool_input.command`, `cwd`). Exits 0 to let
 the command run; exits 2 with the reason on stderr to refuse it.
 
-Which commands are checked, and the base their changes are measured from, is
-pr_create.pull_request_base's rule. Renames count as a delete and an add.
+Which commands are checked, and the range of commits judged, is
+pr_create.pull_request_range's rule. Renames count as a delete and an add.
 
 The README is the first file at the repo root named README, README.md and so
-on; a repo without one is never checked. What it names are its inline code
-spans and relative link targets that look like paths (contain `/` or `.`, no
-spaces, not starting with `~`, `/` or `$`); a trailing `/` or `/*` is dropped.
+on, as the pull request's head has it; a head without one is never checked.
+What it names are its inline code spans and relative link targets that look
+like paths (contain `/` or `.`, no spaces, not starting with `~`, `/` or `$`);
+a trailing `/` or `/*` is dropped.
 A pull request is refused when the README is not among its changed files and
 one of them
   - is a named path, or ends in `/` + a named path (`hooks/hooks.json` names
@@ -29,17 +30,18 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
 
-from pr_create import git, pull_request_base
+from pr_create import git, pull_request_range
 
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 LINK_TARGET = re.compile(r"\]\(([^)\s#]+)")
 
 
-def readme_of(root: Path) -> Path | None:
-    """The README at root, or None when there is none."""
-    found = sorted(p for p in root.iterdir() if p.is_file() and p.name.split(".")[0] == "README")
+def readme_of(root: str, head: str) -> str | None:
+    """The name of the README at the top of head, or None when there is none.
+    Raises CalledProcessError when git fails."""
+    names = git(root, "ls-tree", "-z", "--name-only", head).split("\0")
+    found = sorted(n for n in names if n.split(".")[0] == "README")
     return found[0] if found else None
 
 
@@ -55,9 +57,10 @@ def named_paths(text: str) -> set[str]:
     return names
 
 
-def changed_files(root: str, base_ref: str) -> list[tuple[str, str]]:
-    """(status letter, path) for each file the branch changes since base_ref."""
-    out = git(root, "diff", "--no-renames", "--name-status", "-z", f"{base_ref}...HEAD")
+def changed_files(root: str, base_ref: str, head: str) -> list[tuple[str, str]]:
+    """(status letter, path) for each file head changes since its merge base
+    with base_ref."""
+    out = git(root, "diff", "--no-renames", "--name-status", "-z", f"{base_ref}...{head}")
     fields = out.split("\0")
     return [(fields[i][0], fields[i + 1]) for i in range(0, len(fields) - 1, 2)]
 
@@ -82,27 +85,29 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except ValueError:
         return 0
-    pr = pull_request_base(payload)
+    pr = pull_request_range(payload)
     if pr is None or "README_SYNC=checked" in (payload["tool_input"].get("command") or ""):
         return 0
-    root, base_ref = pr
+    root, base_ref, head = pr
     try:
-        readme = readme_of(Path(root))
+        readme = readme_of(root, head)
         if readme is None:
             return 0
-        files = changed_files(root, base_ref)
-        if any(path == readme.name for _, path in files):
+        files = changed_files(root, base_ref, head)
+        if any(path == readme for _, path in files):
             return 0
-        found = reasons(files, named_paths(readme.read_text(errors="replace")))
+        text = subprocess.run(["git", "-C", root, "show", f"{head}:{readme}"], capture_output=True,
+                              check=True).stdout.decode(errors="replace")
+        found = reasons(files, named_paths(text))
     except (OSError, subprocess.CalledProcessError):
         return 0
     if not found:
         return 0
     shown = found[:10] + ([f"  ... and {len(found) - 10} more"] if len(found) > 10 else [])
-    print(f"This branch changes what {readme.name} describes, and leaves {readme.name} unchanged:\n"
+    print(f"This branch changes what {readme} describes, and leaves {readme} unchanged:\n"
           + "\n".join(shown) + "\n"
-          f"Check what {readme.name} says about each (the agent-estate:readme-sync skill says how). "
-          f"If something no longer holds, commit a fix to {readme.name}, push, and open the pull "
+          f"Check what {readme} says about each (the agent-estate:readme-sync skill says how). "
+          f"If something no longer holds, commit a fix to {readme}, push, and open the pull "
           "request again. If it all still holds, rerun the command with README_SYNC=checked in "
           "front of it.",
           file=sys.stderr)

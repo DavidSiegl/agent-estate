@@ -1,6 +1,6 @@
 ---
 name: trunk-based
-description: Trunk-based development in a git repo. Branches live for hours, not days. They start from a fresh default branch, take in its new commits often, and merge back fast. Merged branches and worktrees are cleaned up, automatically in a repo that opts in. Use when starting, updating or finishing a branch; when a session start reports branches off the default branch too long; when asked to clean up, prune or list stale branches or worktrees, or when `git worktree list` shows `prunable` entries or a branch is `[gone]` upstream; and with on, off or status to set automatic cleanup for the repo.
+description: Trunk-based development in a git repo. Branches live for hours, not days. They start from a fresh default branch, take in its new commits often, and merge back fast. Merged branches and worktrees are cleaned up, automatically in a repo that opts in. Related changes ship as one batch per pull request, pushed once, so CI builds once rather than per change. Use when starting, updating or finishing a branch; when deciding what goes in one pull request or when to push; when a session start reports branches off the default branch too long; when asked to clean up, prune or list stale branches or worktrees, or when `git worktree list` shows `prunable` entries or a branch is `[gone]` upstream; and with on, off or status to set automatic cleanup for the repo.
 argument-hint: "[on | off | status | clean [repo | all]]"
 ---
 
@@ -17,10 +17,17 @@ agent branches at all is `~/.claude/CLAUDE.md`'s rule (Git → Commit handling,
    from `origin/<default>`, not from a local default branch that may lag:
    `git switch -c <name> origin/<default>`, or
    `git worktree add <path> -b <name> origin/<default>`.
-2. **One logical change per branch, small enough to merge the same day.** If
-   the work will take longer, split it into pieces that each leave the default
-   branch working and merge them one at a time. Don't stack branches on
-   unmerged branches.
+2. **One logical change per commit, one batch per branch.** A batch is what
+   ships together in one pull request: a single change, or several small
+   related ones, such as the tickets of one feature or fixes in one area, each
+   in its own commit. Batch rather than open a pull request per change: CI
+   builds every push to a pull request (and in some setups every pushed
+   branch), and each merge sends every other open pull request through
+   catching up and building again, so N pull requests cost several times the
+   builds of one. Keep a batch small enough to review and merge the same day;
+   bigger work splits into batches that each leave the default branch working
+   and merge one at a time. Don't stack branches on unmerged branches, except
+   `lead`'s ticket branches, which fold into their batch branch.
 3. **Take in the trunk often**: before every push, and whenever you resume
    work on the branch. How depends on whether the branch is published:
    - Not pushed yet: `git rebase origin/<default>`.
@@ -28,8 +35,12 @@ agent branches at all is `~/.claude/CLAUDE.md`'s rule (Git → Commit handling,
      reviewers, CI and the review gate's records (they name commits) already
      saw. If the repo's history shows its pull requests catch up another way,
      follow the repo. `reconcile-prs` covers conflicts.
-4. **Merge as soon as it is green.** Open the pull request when the change is
-   whole, not when it is perfect. Small follow-ups go in their own branches.
+4. **Push once the batch is whole, and merge as soon as it is green.** Commit
+   locally as you go; a push per commit is a build per commit. Open the pull
+   request when the batch is whole, not when it is perfect, and after that
+   push only what review or catching up needs, gathered into one push. Small
+   follow-ups go in their own branch, batched with the next related work rather
+   than opened alone.
 5. **Clean up.** A merged branch and its worktree are deleted (below). Never
    reuse a merged branch for new work. Start again from step 1.
 
@@ -38,6 +49,13 @@ deal with it before new work. If the branch is yours and unfinished, bring it
 up to date (step 3) and finish or split it. If it is not yours, or its upstream
 is gone without a merge, ask the user whether to finish it, hand it over or
 drop it. Only the user decides to delete unmerged work.
+
+Sessions working in one repo at the same time do not push to each other's
+branches or pull requests. With auto-merge, a pull request can merge between
+two sessions' pushes, and each session's review records name only its own
+commits. When several sessions' work should ship as one pull request, run it
+through `lead`, which builds the tickets in parallel and batches them onto one
+branch.
 
 ## Cleanup
 
