@@ -188,7 +188,8 @@ Once every ticket whose `Batch:` names that batch is folded, ship it:
    is git's error: stop and report it.
 2. **Push and open the pull request**, `git -C "$BWT" push -u origin "$BATCH"`,
    then `gh pr create --head "$BATCH"` the way the repo does, naming each
-   ticket in it.
+   ticket in it; a `security-audits/` ticket by its number alone, never its
+   title (`security-audit`, Unfixed findings stay out of what you push).
 3. **A hook that refuses it** for something missing from the change (the
    README, a version) is for that same implementer to fix: a review round,
    then accept, fold, push and open it again.
