@@ -9,7 +9,9 @@ Load `scratch-issue-tracker` first for the file layout and the `Status:` values.
 
 ## 1 — Pick and claim
 
-Given a number or path, read that file. Given a feature slug, take the frontier:
+Given a number or path, read that file, and the feature's `spec.md` beside
+`issues/` where there is one: a ticket describes behaviour, and the spec says
+where in the code it lives. Given a feature slug, take the frontier:
 open, unblocked, unclaimed, lowest number wins. A ticket is unblocked when every
 file on its `Blocked by:` line is `resolved`.
 

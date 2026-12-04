@@ -102,7 +102,8 @@ callers in batches sized by blast radius — per package, per directory — each
 batch a ticket blocked by the expand. Contract: delete the old form, in a ticket
 blocked by every batch. Where even a batch cannot stay green alone, the batches
 share an integration branch and block one integrate-and-verify ticket; green is
-promised only there.
+promised only there. That fallback is the one exception to independently
+mergeable.
 
 **Tickets describe behaviour; the spec holds the citations.** A ticket says what
 works when it is done and how that is checked, and points at the spec for where
@@ -117,8 +118,8 @@ verification that counts. `make test`, `npm test`, `uv run pytest tests/`,
 `cargo test`, a linter, or a named manual step. A fifth option exists — "cannot
 be verified outside production" — and it is itself a finding worth writing down.
 
-**The user approves the breakdown before any ticket file is written.** Show it
-as a numbered list — each ticket's title, what blocks it, and what it makes
+**The user approves the breakdown before any ticket file is written**, the
+`needs-info` tickets from step 2 included. Show it as a numbered list — each ticket's title, what blocks it, and what it makes
 work — and ask whether the granularity is right, whether each blocking edge
 really gates its ticket, and what should be merged or split. Revise until the
 user approves.

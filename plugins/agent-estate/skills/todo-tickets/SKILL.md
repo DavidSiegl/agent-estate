@@ -125,7 +125,9 @@ deletes it — review findings and dates included>
 <the command the repo's CI runs, or the named manual step>
 ```
 
-Ground and verify as `spec-generic` steps 2 and 4 say. Triage as
+Ground as `spec-generic` step 2 says, in the ticket itself: no spec stands
+behind it, so it keeps the `file:line` that `spec-generic`'s tickets leave to
+theirs. Verify as step 4 says. Triage as
 `scratch-issue-tracker` says: anything irreversible, privileged, touching
 production or publishing outward is `ready-for-human` however clear it is.
 
