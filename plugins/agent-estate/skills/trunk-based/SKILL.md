@@ -26,9 +26,8 @@ agent branches at all is `~/.claude/CLAUDE.md`'s rule (Git → Commit handling,
    catching up and building again, so N pull requests cost several times the
    builds of one. Keep a batch small enough to review and merge the same day;
    bigger work splits into batches that each leave the default branch working
-   and merge one at a time. Don't stack branches on pushed, unmerged branches.
-   `lead`'s ticket branches, which fold into their unpushed batch branch, are
-   the one exception.
+   and merge one at a time. Don't stack branches on unmerged branches, except
+   `lead`'s ticket branches, which fold into their batch branch.
 3. **Take in the trunk often**: before every push, and whenever you resume
    work on the branch. How depends on whether the branch is published:
    - Not pushed yet: `git rebase origin/<default>`.
