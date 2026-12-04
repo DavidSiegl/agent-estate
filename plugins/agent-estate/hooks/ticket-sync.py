@@ -30,9 +30,9 @@ What a ticket is on GitHub:
           already pulled. A file whose slug differs from its issue's is an
           error, not a sync: the same number was taken on two machines, or the
           file was renamed.
-  label   the `Status:` value (also read from a bold `**Status:**` line) when
-          it is one of TRIAGE; other triage labels are
-          removed, other labels are left alone. Missing labels are created.
+  label   the Status (STATUS_LINE) when it is one of TRIAGE; other triage
+          labels are removed, other labels are left alone. Missing labels are
+          created.
   state   closed as completed for `resolved` and `done`, as not planned for
           `wontfix`, open for anything else. A ticket that is already closed
           when it would first be published gets no issue.
@@ -108,6 +108,8 @@ SLUG = re.compile(r"[A-Za-z0-9._-]+")
 # (mattpocock-skills) writes; it counts the same, and is rewritten plain when
 # the sync sets the Status.
 STATUS_LINE = re.compile(r"^(?:\*\*Status:\*\*|Status:)[ \t]*(\S*).*$", re.M)
+# STATUS_LINE with its line break, so a removed line leaves no blank behind.
+STATUS_LINE_WITH_END = re.compile(STATUS_LINE.pattern + r"\n?", re.M)
 
 GH_ENV = {**os.environ, "GH_NO_UPDATE_NOTIFIER": "1", "GH_PROMPT_DISABLED": "1"}
 
@@ -169,20 +171,30 @@ def file_text(raw: str, fallback_title: str) -> str:
 
 
 def status_of(text: str) -> str:
-    """Returns the first `Status:` value in ticket text or its rest, "" when
-    there is none."""
+    """Returns the value of the first Status line (STATUS_LINE) in ticket text
+    or its rest, "" when there is none."""
     m = STATUS_LINE.search(text)
     return m[1] if m else ""
 
 
 def with_status(rest: str, status: str) -> str:
-    """Returns rest with its first `Status:` value set to status, adding the
-    line at the top when there is none. An empty status leaves rest as it is."""
+    """Returns rest whose Status is status: the first Status line (STATUS_LINE)
+    becomes a plain `Status: <status>`, any later one is removed, and the line
+    is added at the top when there is none. An empty status, or one rest
+    already has, leaves rest as it is."""
     if not status or status_of(rest) == status:
         return rest
-    if STATUS_LINE.search(rest):
-        return STATUS_LINE.sub(f"Status: {status}", rest, count=1)
-    return f"Status: {status}\n\n{rest}"
+    if not STATUS_LINE.search(rest):
+        return f"Status: {status}\n\n{rest}"
+    first = True
+
+    def set_first(m: re.Match) -> str:
+        nonlocal first
+        if not first:
+            return ""
+        first = False
+        return f"Status: {status}" + ("\n" if m[0].endswith("\n") else "")
+    return STATUS_LINE_WITH_END.sub(set_first, rest)
 
 
 def restatus(text: str, status: str) -> str:

@@ -50,7 +50,7 @@ Read before writing, in this order, skipping what the repo does not have:
 2. `TODO.md` — what is already open; for an idea you are about to propose,
    `git log -S '<key words>' -- TODO.md` finds the commit that dropped it, if
    one did, and why (see `todo-ledger`).
-3. `GLOSSARY.md` (or `GLOSSARY-MAP.md`), `docs/adr/`, `README` — the vocabulary and the standing decisions.
+3. `GLOSSARY.md` (or, where a `GLOSSARY-MAP.md` exists, each `GLOSSARY.md` it points at), `docs/adr/`, `README` — the vocabulary and the standing decisions.
 4. The actual call sites. Delegate a wide search to `Explore` when the change
    spans many files; keep the writing here.
 

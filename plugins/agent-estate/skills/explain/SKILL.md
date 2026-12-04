@@ -1,6 +1,6 @@
 ---
 name: explain
-description: "Explain a body of work plainly so a person actually understands it. Runs the `how` and `why` skills and weaves what they find into one clear explanation. Use for 'teach me this', 'help me really understand X', 'explain this change or subsystem to me'. Distinct from mattpocock-skills' `/teach`, which teaches the user a new skill or concept rather than explaining work in front of them."
+description: "Explain a body of work plainly so a person actually understands it. Runs the `how` and `why` skills and weaves what they find into one clear explanation. Use for 'help me really understand X', 'explain this change or subsystem to me'. Distinct from mattpocock-skills' `/teach`, which teaches the user a new skill or concept rather than explaining work in front of them."
 ---
 
 # Explain

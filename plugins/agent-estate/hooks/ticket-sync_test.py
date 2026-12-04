@@ -293,6 +293,20 @@ class TicketSync(unittest.TestCase):
         self.assertIn("\nStatus: ready-for-human\n", text)
         self.assertNotIn("ready-for-agent", text, "the bold line is rewritten, not shadowed")
 
+    def test_setting_status_drops_a_second_status_line(self):
+        # The shape an older sync left on a /to-tickets ticket: its own plain
+        # line added above the bold one it could not read.
+        t3 = self.write("03-third.md",
+                        "# Third\n\nStatus: needs-triage\n\n**Status:** ready-for-agent\n\nDo it.\n")
+        self.opt_in_and_sync()
+        self.assertEqual(self.issue(3)["labels"], [{"name": "needs-triage"}], "the first line counts")
+        self.change(3, labels=[{"name": "needs-info"}])
+        self.run_sync()
+        text = t3.read_text()
+        self.assertEqual(text.count("Status:"), 1, text)
+        self.assertIn("\nStatus: needs-info\n", text)
+        self.assertIn("Do it.", text)
+
     def test_crlf_is_not_a_change(self):
         self.opt_in_and_sync()
         self.change(1, body=self.issue(1)["body"].replace("\n", "\r\n"))
