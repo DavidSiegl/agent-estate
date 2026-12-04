@@ -48,7 +48,8 @@ Copy `templates/report.md` from this skill directory to
 `$AUDITS/<YYYY-MM-DD>.md` (`-2`, `-3`, … when the day already has one). Fill in
 `Repo`, `Head` (`git -C "$ROOT" rev-parse HEAD`), `Uncommitted` (the paths
 `git status` listed, or `none`), `Opened`, `Previous` (the report opened last,
-`ls -t "$AUDITS"/*.md | head -1`, since names sort `-10` before `-2`) and
+by `ls -t "$AUDITS"/*.md | head -1` run before the copy, since names sort `-10`
+before `-2`) and
 `## Known`: every ticket under `$AUDITS/issues/` whose `Status:` is not
 `resolved`, a `wontfix` one marked so, so a finding the user declined is named
 rather than ticketed again. Nothing else: no summary of the
@@ -101,7 +102,8 @@ do not fix, commit, or write any file but the report.
    - **history**: a secret ever committed is still in every clone, even when a
      later commit deleted it (`git log -p --all -G '<pattern>'` for key, token
      and password shapes, and `git log --all --name-only -- '*.pem' '*.key'
-     '**/.env' '**/.env.*'` for files named like one);
+     ':(glob)**/.env' ':(glob)**/.env.*'` for files named like one, at the root
+     too);
    - **dependencies**: lockfiles present and pinned, and the ecosystem's own
      advisory check where it is installed (`npm audit`, `pip-audit`,
      `cargo audit`, `govulncheck`); say which ran and which could not.
