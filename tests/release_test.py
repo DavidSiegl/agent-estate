@@ -225,11 +225,18 @@ class Release(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("version is 0.8.0, not greater than 0.9.0 in main's pyproject.toml", r.stderr)
 
-    def test_raised_fails_with_2_on_a_target_origin_lacks(self):
+    def test_raised_fails_with_2_on_a_target_not_fetched(self):
         self.commit({"p/cli.py": "2"})
         r = self.run_release("raised", "nope")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("cannot fetch nope", r.stderr)
+        self.assertIn("no refs/remotes/origin/nope: fetch nope from origin first", r.stderr)
+
+    def test_raised_reads_the_target_as_fetched_without_reaching_origin(self):
+        # As in CI, where the checkout fetched it and no credential is left to fetch again.
+        self.commit({"pyproject.toml": pyproject("0.10.0"), "p/cli.py": "2"})
+        self.git("remote", "set-url", "origin", str(self.tmp / "unreachable.git"))
+        r = self.run_release("raised", "main")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
 
     # --- package-if-changed -----------------------------------------------
 
