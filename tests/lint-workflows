@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Runs actionlint over this repo's .github/workflows/ and over the workflows the template
 # renders (gate.yml, automerge.yml) for every combination of the answers they depend on: ci,
-# gate (python or own), release, automerge and, for Jenkins, jenkins_status_login; checks that a
-# Jenkins render without jenkins_status_login fails, and one with release but without
-# jenkins_release_credential, since both name the user's own Jenkins and have no default; and
-# checks that .github/workflows/tests.yml installs the actionlint the template's gate.yml pins. Exits 1 when actionlint reports
-# anything, a render fails or the pins differ, naming which; 0 when all are clean. The CI
-# workflow Tests runs it.
+# gate (python or own), release, automerge and, for Jenkins, jenkins_status_login. In each
+# render, checks that every actions/checkout step sets persist-credentials: false, since every
+# job that checks out the repo runs its code. Checks that renders fail that must: Jenkins
+# without jenkins_status_login, or with release but without jenkins_release_credential (both
+# name the user's own Jenkins and have no default), and with a jenkins_agent_label holding ' or
+# \ (its validator). And checks that .github/workflows/tests.yml installs the actionlint the
+# template's gate.yml pins. Exits 1 when any of these fails, naming which; 0 when all are
+# clean. The CI workflow Tests runs it.
 #
 #     tests/lint-workflows
 #
 # Renders the template as committed at HEAD, plus uncommitted changes when run in a dirty
-# checkout (Copier's dirty-template copy), with `uvx copier copy --skip-tasks`, so
+# checkout (Copier's dirty-template copy), with a pinned `uvx copier copy --skip-tasks`, so
 # init/apply.py does not run. Needs uv, git and actionlint on PATH; actionlint also runs
 # shellcheck over run: blocks when that is on PATH.
 set -u
@@ -63,24 +65,28 @@ for combo in "${combos[@]}"; do
     fi
     actionlint "$dst"/.github/workflows/*.yml || failed+=("$combo")
     # Every job that checks out the repo runs its code, which could read a token the
-    # checkout left in .git/config.
+    # checkout left in .git/config. A step runs from its `- ` line to the next line indented
+    # no deeper; comments are skipped.
     for wf in "$dst"/.github/workflows/*.yml; do
-        checkouts=$(grep -c 'uses: actions/checkout@' "$wf")
-        unpersisted=$(grep -c 'persist-credentials: false' "$wf")
-        [ "$checkouts" = "$unpersisted" ] \
-            || failed+=("$combo: ${wf##*/} has $checkouts checkouts, $unpersisted with persist-credentials: false")
+        lines=$(awk '
+            /^[[:space:]]*#/ { next }
+            open && match($0, /^ *[^ ]/) && RLENGTH - 1 <= indent { if (!kept) print start; open = 0 }
+            /^ *- uses: actions\/checkout@/ { open = 1; kept = 0; start = NR; match($0, /^ */); indent = RLENGTH }
+            open && /^ *persist-credentials: false *$/ { kept = 1 }
+            END { if (open && !kept) print start }' "$wf" | paste -sd, -)
+        [ -z "$lines" ] || failed+=("$combo: ${wf##*/}:$lines checks out without persist-credentials: false")
     done
 done
 
 # Renders that must fail: each leaves out an answer that has no default, or gives one an
 # answer its validator refuses, and gives every other answer it would ask for, so only that
 # one can make it fail.
-jenkins="ci=jenkins jenkins_status_login=ci[bot] gate=own release=false"
+refusable="ci=jenkins jenkins_status_login=ci[bot] gate=own release=false"
 refused=(
     "without jenkins_status_login|ci=jenkins gate=own release=false"
     "without jenkins_release_credential|ci=jenkins jenkins_status_login=ci[bot] gate=own release=true"
-    "jenkins_agent_label with '|$jenkins jenkins_agent_label=a'b"
-    "jenkins_agent_label with \\|$jenkins jenkins_agent_label=a\\b"
+    "jenkins_agent_label with '|$refusable jenkins_agent_label=a'b"
+    "jenkins_agent_label with \\|$refusable jenkins_agent_label=a\\b"
 )
 n=0
 for case in "${refused[@]}"; do
