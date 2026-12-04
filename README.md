@@ -41,6 +41,10 @@ uvx copier update --trust              # move to the latest tagged release
 uvx copier update --trust -d tracker=github   # change an answer
 ```
 
+`copier update` renders from the template `_src_path` in `.copier-answers.yml` names, and `--trust` runs that
+template's tasks on your machine: check that it is still `gh:DavidSiegl/agent-estate` (or your own checkout of it)
+before you trust it, since any merged change can rewrite it.
+
 `copier update` moves to the newest `vX.Y.Z` tag, not to `main`, so template work merged since the last release
 reaches no repo until it is tagged (see "Changing the template"). `--vcs-ref=<sha or tag>` picks another commit;
 for a sha past the newest tag, use it on a scratch copy and discard it, never commit the result: Copier records that
