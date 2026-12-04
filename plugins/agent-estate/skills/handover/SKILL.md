@@ -15,8 +15,9 @@ package's extension runs the same hooks, and pi's `/new` stands for `/clear`
 throughout.
 
 mattpocock-skills' `/handoff` writes a similar summary to `$TMPDIR` for another
-agent to be pointed at by hand; nothing reads it back. Use it to pass work to a
-different tool or machine, and this one to continue here after `/clear`.
+agent on this machine to be pointed at by hand; nothing reads it back. Use it to
+pass work to a different tool or session, and this one to continue here after
+`/clear`.
 
 ## Steps
 

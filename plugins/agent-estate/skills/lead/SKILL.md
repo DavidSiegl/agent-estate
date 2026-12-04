@@ -56,7 +56,7 @@ with `Batch: none`.
 
 mattpocock-skills' `/implement-spec` builds a spec's tickets more cheaply, with
 subagents in one session merging onto an integration branch and one
-`code-review` at the end. It closes none of the gaps above, and in a repo with
+`mattpocock-skills:code-review` at the end. It closes none of the gaps above, and in a repo with
 `.scratch/reviews/` the push gate refuses its branch, since it opens no
 `cross-review` record.
 

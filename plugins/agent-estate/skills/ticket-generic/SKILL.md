@@ -8,7 +8,7 @@ description: Pick up a ticket from `.scratch/<feature-slug>/issues/` and impleme
 Load `scratch-issue-tracker` first for the file layout and the `Status:` values.
 
 mattpocock-skills' `/implement` covers the same ground as a short checklist
-(`tdd`, typecheck, `code-review`, commit). Use this one for a `.scratch/`
+(`tdd`, typecheck, `mattpocock-skills:code-review`, commit). Use this one for a `.scratch/`
 ticket: the claim, the `ready-for-human` guard, the scope rule and the record
 below are what it adds.
 
@@ -103,5 +103,7 @@ branch merges.
 - `TODO.md` is reconciled and committed alongside the code, where one exists.
 - Any lane skill's own "Before finishing" list has been walked.
 - The diff has been through a review pass before it goes anywhere shared:
-  Claude Code's built-in `/code-review` for correctness, and `cross-review` where the repo has a
-  `.scratch/reviews/` directory — its push gate will ask for a record.
+  Claude Code's built-in `/code-review` for correctness (in pi, which has
+  none, `mattpocock-skills:code-review`, as `cross-review`'s `review.md` says),
+  and `cross-review` where the repo has a `.scratch/reviews/` directory — its
+  push gate will ask for a record.

@@ -33,6 +33,14 @@
   `init-repo` has been run on this repo (the template rendering into the repo that holds it may need its own answers),
   or a short `CLAUDE.md` names the tracker and the standards the skills here follow.
 
+- **Nothing in the plugin watches a pull request any more.** Review 25, F1: "pi also loads every skill in this
+  directory (`package.json:8`) and has no `/steward`, so pi is left with nothing that shepherds a PR. And because the
+  rules now sit in one user's private file, anyone else who installs the plugin from the marketplace gets none of
+  them." `babysit` went in favour of Claude Code's built-in `/steward`, and its rules for tending a pull request moved
+  to the user's global `CLAUDE.md`. Closes when the plugin ships those rules where any install reads them (a short
+  skill `/steward` and pi both load, or a section of `trunk-based`), and pi has a way to watch a pull request or the
+  README says it has none.
+
 - **`automate-me`'s `claude-project-dir.mjs` has no test.** Review 01 (add-skills), F12: "no test beside it, where
   the plugin's other scripts each have one (`hooks/readme-sync_test.py`, `hooks/review-gate_test.sh`);
   `projectDirName`/`projectDir` are exported for a test that is not there. The hash-and-prefix fallback (:43-44,
