@@ -98,6 +98,25 @@ class ReadmeSync(unittest.TestCase):
         self.assertEqual(self.hook("gh pr create -B dev --fill")[0], 0)
         self.assertEqual(self.hook("gh pr create --base=main --fill")[0], 2)
 
+    def test_head_names_the_branch_judged(self):
+        # As lead opens a batch's pull request: from a checkout on main, naming the branch.
+        self.commit("init/apply.py")
+        self.git("switch", "-q", "main")
+        for cmd in ("gh pr create --head b --fill", "gh pr create -H b --fill",
+                    "gh pr create --head=b --fill", "gh pr create --head owner:b --fill"):
+            self.assertEqual(self.hook(cmd)[0], 2, cmd)
+        self.assertEqual(self.hook("gh pr create --head main --fill")[0], 0)
+
+    def test_head_readme_read_at_that_branch(self):
+        self.commit("init/apply.py")
+        self.commit("README.md", README + "more\n")
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.hook("gh pr create --head b --fill")[0], 0)
+
+    def test_head_unknown_passes(self):
+        self.commit("init/apply.py")
+        self.assertEqual(self.hook("gh pr create --head nosuch --fill")[0], 0)
+
     def test_directory_add_and_delete_refused_modify_passes(self):
         self.commit("skills/a/SKILL.md")
         self.assertEqual(self.hook()[0], 0)
