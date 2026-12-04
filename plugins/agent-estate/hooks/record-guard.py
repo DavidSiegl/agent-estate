@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse and PostToolUse hook: who may write a review verdict, and the
-receipts that prove a reviewer did.
+"""PreToolUse hook: who may write a review verdict, and the receipts that
+prove a reviewer did.
 
 The review gate, git/pre-push, passes a commit on lines of a cross-review
 record. This hook keeps those lines with the session that owns them, and
@@ -22,10 +22,13 @@ Lines owned (a line is one that starts with the key, as the gate reads them):
     auditor may leave the record with fewer, since a raise taken back makes
     the audit no longer due. A Stakes line as the gate reads one
     (`low_stakes` in git/pre-push).
-    Until the record has a receipt (below), no reviewer or auditor has
-    written on it, so it is still being opened: the session opening it, an
-    interactive one or an implementer, may set its Stakes and drop
-    `Audit: requested` (the template's line, when no audit is due).
+    The reviewer moves `Head:` only in the edit that changes `Verdict:`, so
+    that a sha never stands beside a verdict given for another.
+    While a record has no receipt (below) and its `Head:` names no sha, no
+    reviewer or auditor has written on it, so it is still being opened: the
+    session opening it, an interactive one or an implementer, may set its
+    Stakes and drop `Audit: requested` (the template's line, when no audit
+    is due).
   in a ticket, any other .md under a .scratch/ directory
     `Accepted:` and `Dispatch:`   the lead's: no launched role may write them.
   .scratch/reviews/receipts/      nobody's: only this hook writes there.
@@ -45,23 +48,24 @@ ruby anywhere (an inline script). A text match, not a parser, like
 no-verify-push.sh: a false refusal costs one explained retry; what it misses
 is a deliberate bypass, and the receipts catch that at the gate.
 
-PostToolUse, for Write, Edit and MultiEdit by a `reviewer` or `auditor` on a
-record, when the text the call wrote holds its lines whole (the reviewer's
-`Head:` and `Verdict:` both, the auditor's `Audit:`): appends a receipt of
-them, as written, to <records dir>/receipts/<record name>, when it differs
-from the last receipt of its kind. So a receipt attests lines the session
-wrote together, not one it found there: a Head moved alone over a previous
-round's pass receipts nothing. A call that leaves the record's lines reading
-otherwise than the last receipt (or than the unreviewed form, before any)
-without writing them whole, a fragment edit say, is reported to the session
-with exit 2, since the gate would not count them. A receipt line is
+Receipts, for a Write, Edit or MultiEdit it lets a `reviewer` or `auditor`
+make to a record: when the call changes the role's state line (`Verdict:`
+for the reviewer, `Audit:` for the auditor), appends to
+<records dir>/receipts/<record name> that state, with the sha beside it
+(`Head:`'s, or `Audit:`'s own), as the call leaves the record. The role's
+first write to a record that has none of its receipts yet, if it changes no
+such line, appends `started` instead, which passes nothing and ends the
+record's opening. Nothing is appended that repeats the last receipt of its
+kind. A receipt line is
 
     <verdict|audit> <state> <sha or -> <session id> <UTC time>
 
 and the gate counts a record's `Verdict: pass`/`Head:` and `Audit: pass <sha>`
-only when the last receipt of that kind says the same. A receipt it cannot
-write is reported to the session with exit 2, since the gate will then refuse
-the verdict.
+only when the last receipt of that kind says the same. The receipt is left
+before the call runs, since only then are the record's lines before and
+after it both known; a call that then fails leaves a receipt the record
+does not match, which the gate ignores. A receipt it cannot write refuses
+the call with exit 2, since the gate would not count it.
 
 The limit, stated once: every session runs as the same user, with Bash. A
 session set on forging a verdict can append a receipt by hand, or copy a
@@ -96,8 +100,8 @@ LAUNCHED = ("implementer", "reviewer", "auditor")
 STAKES_OWNERS = ("reviewer", "auditor")
 # The roles that may open a record: change its Stakes and Audit lines freely until it has a receipt.
 OPENERS = ("", "implementer")
-# Role -> the kind of receipt its writes leave.
-RECEIPT_KINDS = {"reviewer": "verdict", "auditor": "audit"}
+# Role -> the kind of receipt its writes leave, and the key of its state line.
+RECEIPT_KINDS = {"reviewer": ("verdict", "Verdict"), "auditor": ("audit", "Audit")}
 
 _SHA = re.compile(r"\b[0-9a-f]{7,40}\b")
 _WRITE = re.compile(
@@ -199,6 +203,11 @@ def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
             any(not unreviewed(line) for line in dropped)
             or not (opener or any(line.startswith("Audit:") for line in added))):
         return "Once on a record, the Audit: line stays for every later round (cross-review, \"Security audit\")."
+    if ROLE == "reviewer" and owned_lines(before, ["Head"]) != owned_lines(now, ["Head"]) \
+            and owned_lines(before, ["Verdict"]) == owned_lines(now, ["Verdict"]):
+        return ("Move Head: only in the edit that changes Verdict:, so no sha stands beside a verdict given "
+                "for another. At a round's start set both to their unreviewed form in one edit "
+                "(cross-review's review.md, step 1).")
     if ROLE not in STAKES_OWNERS and not opener and len(high_stakes_lines(now)) < len(high_stakes_lines(before)):
         return ("A Stakes line that mentions high stays on the record; only the reviewer or the auditor "
                 "may take one off (cross-review, \"Stakes and severity\": the reviewer raises, never lowers).")
@@ -225,49 +234,42 @@ def receipts_path(record: str) -> str:
     return os.path.join(os.path.dirname(record), "receipts", os.path.basename(record))
 
 
-def owned_state(text: str, kind: str) -> tuple[str, str, str] | None:
-    """The receipt entry, (kind, state, sha or -), that text's lines of kind
-    `verdict` (Verdict: and Head:, both needed) or `audit` (Audit:) say; None
-    when text lacks them or the state is empty."""
+def owned_state(text: str, kind: str) -> tuple[str, str]:
+    """The (state, sha or -) that text's lines say for receipts of kind
+    `verdict` (Verdict: and Head:) or `audit` (Audit:); state "" when there
+    is no such line."""
     if kind == "verdict":
         state = re.search(r"^Verdict:[ \t]*([a-z-]*)", text, re.M)
-        head = re.search(r"^Head:[ \t]*([0-9a-f]{7,40})?", text, re.M)
-        entry = state and head and (kind, state.group(1), head.group(1) or "-")
-    else:
-        audit = re.search(r"^Audit:[ \t]*([a-z-]*)[ \t]*([0-9a-f]{7,40})?", text, re.M)
-        entry = audit and (kind, audit.group(1), audit.group(2) or "-")
-    return entry if entry and entry[1] else None
+        head = re.search(r"^Head:[ \t]*([0-9a-f]{7,40})", text, re.M)
+        return (state.group(1) if state else "", head.group(1) if head else "-")
+    audit = re.search(r"^Audit:[ \t]*([a-z-]*)[ \t]*([0-9a-f]{7,40})?", text, re.M)
+    return (audit.group(1), audit.group(2) or "-") if audit else ("", "-")
 
 
-def after_write(record: str, written: str, session: str) -> str | None:
-    """Leaves this role's receipt for a call that wrote the text written into
-    the record at path record, as the module docstring says; what to tell the
-    session when the record's lines now go unreceipted, else None. session is
-    the id the receipt names. Raises OSError when the record or its receipts
-    cannot be read, or a receipt cannot be written."""
-    kind = RECEIPT_KINDS[ROLE]
+def leave_receipt(record: str, before: str, now: str, session: str) -> None:
+    """Appends this role's receipt for a call that turns the record at path
+    record from before into now, as the module docstring says. session is the
+    id the receipt names. Raises OSError when the receipts cannot be read or
+    written."""
+    kind, key = RECEIPT_KINDS[ROLE]
     out = receipts_path(record)
     try:
         with open(out, encoding="utf-8", errors="replace") as f:
-            last = [tuple(line.split()[:3]) for line in f if line.startswith(kind + " ")]
+            mine = [tuple(line.split()[1:3]) for line in f if line.startswith(kind + " ")]
     except FileNotFoundError:
-        last = []
-    last = last[-1] if last else (kind, "requested", "-")
-    entry = owned_state(written, kind)
-    if entry is None:
-        with open(record, encoding="utf-8", errors="replace") as f:
-            now = owned_state(f.read(), kind)
-        if now is None or now == last:
-            return None
-        lines = "Head: and Verdict: lines" if kind == "verdict" else "Audit: line"
-        return (f"the record's {lines} now read {' '.join(now[1:])}, which no receipt says, so the review "
-                f"gate will not count them. Write the {lines} whole, together, in one Edit, to leave one.")
-    if entry != last:
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with open(out, "a", encoding="utf-8") as f:
-            f.write(f"{' '.join(entry)} {session or '-'} {stamp}\n")
-    return None
+        mine = []
+    if owned_lines(before, [key]) != owned_lines(now, [key]):
+        entry = owned_state(now, kind)
+    elif not mine:
+        entry = ("started", "-")
+    else:
+        return
+    if not entry[0] or (mine and mine[-1] == entry):
+        return
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with open(out, "a", encoding="utf-8") as f:
+        f.write(f"{kind} {entry[0]} {entry[1]} {session or '-'} {stamp}\n")
 
 
 def main() -> int:
@@ -276,10 +278,12 @@ def main() -> int:
         payload = json.load(sys.stdin)
     except ValueError:
         return 0
-    event, tool = payload.get("hook_event_name"), payload.get("tool_name")
+    if payload.get("hook_event_name") != "PreToolUse":
+        return 0
+    tool = payload.get("tool_name")
     data = payload.get("tool_input") or {}
     if tool == "Bash":
-        why = bash_refusal(str(data.get("command", ""))) if event == "PreToolUse" else None
+        why = bash_refusal(str(data.get("command", "")))
     else:
         path = data.get("file_path")
         if tool not in ("Write", "Edit", "MultiEdit") or not isinstance(path, str):
@@ -287,18 +291,6 @@ def main() -> int:
         path = os.path.join(payload.get("cwd") or "", path)
         what = scratch_kind(path)
         if what is None:
-            return 0
-        if event == "PostToolUse":
-            if what != "record" or ROLE not in RECEIPT_KINDS:
-                return 0
-            written = "\n".join(new for _, new, _ in edits_of(tool, data) or [])
-            try:
-                why = after_write(path, written, str(payload.get("session_id", "")))
-            except OSError as err:
-                why = f"no receipt written for {path}, so the review gate will not count this verdict: {err}"
-            if why:
-                print(f"record-guard: {why}", file=sys.stderr)
-                return 2
             return 0
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
@@ -308,8 +300,16 @@ def main() -> int:
         except OSError:
             return 0
         now = text_after(tool, data, before)
-        opening = what == "record" and not os.path.exists(receipts_path(path))
-        why = None if now is None else edit_refusal(what, before, now, opening)
+        if now is None:
+            return 0
+        opening = (what == "record" and not os.path.exists(receipts_path(path))
+                   and owned_state(before, "verdict")[1] == "-")
+        why = edit_refusal(what, before, now, opening)
+        if why is None and what == "record" and ROLE in RECEIPT_KINDS:
+            try:
+                leave_receipt(path, before, now, str(payload.get("session_id", "")))
+            except OSError as err:
+                why = f"no receipt written for {path}, so the review gate would not count this verdict: {err}"
     if why:
         print(f"record-guard: {why}", file=sys.stderr)
         return 2

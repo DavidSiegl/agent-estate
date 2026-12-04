@@ -67,12 +67,6 @@
         "hooks": [
           { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/ticket-sync.py\" hook", "timeout": 60 }
         ]
-      },
-      {
-        "matcher": "Write|Edit|MultiEdit",
-        "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/record-guard.py\"", "timeout": 10 }
-        ]
       }
     ]
   }

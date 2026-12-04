@@ -233,9 +233,9 @@ running. Never end a turn waiting on nothing.
 
 On the user's stop, launch nothing more and stop every run still going (the
 background task; for one started before a `/clear`, `pkill -f "$SID"` for an
-implementer and `pkill -f "/[c]ross-review .*<record name>"` for a reviewer or auditor, whose
-launch line names its record and no session id; the bracket keeps the pattern
-from matching the shell that runs pkill). Each
+implementer and `pkill -f "/[c]ross-review .*<record path>"` for a reviewer or auditor, whose
+launch line names its record's absolute path and no session id; the bracket
+keeps the pattern from matching the shell that runs pkill). Each
 keeps its commits and its worktree; when the user lets you go on, resume each
 from L3's "Neither".
 

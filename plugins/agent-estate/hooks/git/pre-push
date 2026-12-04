@@ -16,7 +16,7 @@ is sent, however the command was written. Opt a repo in with
 
 A record's `Verdict: pass` with its `Head:`, and its `Audit: pass <sha>`,
 count only when the last receipt of that kind in receipts/<record name>,
-beside the record, says the same: the receipt the PreToolUse/PostToolUse hook
+beside the record, says the same: the receipt the PreToolUse hook
 ../record-guard.py leaves when a session launched as the reviewer or the
 auditor writes the line (its docstring has the format and the limit). A line
 with no such receipt passes nothing, so a verdict typed by anyone else does

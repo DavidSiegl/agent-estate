@@ -171,50 +171,69 @@ class RecordGuard(unittest.TestCase):
         self.assertEqual(self.hook("Bash", {"command": cmd}, "implementer")[0], 2)
         self.assertEqual(self.hook("Bash", {"command": cmd})[0], 0)
 
+    def receipts(self):
+        """What the gate reads from the record's receipts file."""
+        return gate().receipts(str(self.record.parent / "receipts" / "01-b.md"))
+
     def test_the_reviewer_leaves_a_receipt_the_gate_reads(self):
-        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
-        post = {"file_path": str(self.record), "old_string": "x", "new_string": f"Head: {SHA}\nVerdict: pass"}
-        for _ in range(2):  # a second write that changes nothing adds no line
-            self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse")[0], 0)
-        receipts = self.record.parent / "receipts" / "01-b.md"
-        self.assertEqual(len(receipts.read_text().splitlines()), 1)
-        self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA)})
-        self.record.write_text(self.record.read_text().replace("Audit: requested", f"Audit: pass {SHA}"))
-        post = {"file_path": str(self.record), "old_string": "x", "new_string": f"Audit: pass {SHA}"}
-        self.assertEqual(self.hook("Edit", post, "auditor", "PostToolUse")[0], 0)
-        self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA), "audit": ("pass", SHA)})
+        verdict = ("Head: <not yet reviewed>\nVerdict: requested", f"Head: {SHA}\nVerdict: pass")
+        for _ in range(2):  # the same verdict again adds no line
+            self.assertEqual(self.edit(*verdict, "reviewer"), 0)
+        self.assertEqual(len((self.record.parent / "receipts" / "01-b.md").read_text().splitlines()), 1)
+        self.assertEqual(self.receipts(), {"verdict": ("pass", SHA)})
+        self.assertEqual(self.edit("Audit: requested", f"Audit: pass {SHA}", "auditor"), 0)
+        self.assertEqual(self.receipts(), {"verdict": ("pass", SHA), "audit": ("pass", SHA)})
 
-    def test_a_receipt_only_for_a_line_the_session_wrote(self):
-        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
-        post = {"file_path": str(self.record), "old_string": "x", "new_string": "### F1 — y"}
-        self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse")[0], 2)
-        self.assertFalse((self.record.parent / "receipts").exists())
+    def test_a_fragment_of_the_verdict_line_is_receipted_as_the_line_reads(self):
+        self.assertEqual(self.edit("requested\nAudit", "findings\nAudit", "reviewer"), 0)
+        self.assertEqual(self.receipts(), {"verdict": ("findings", "-")})
 
-    def test_a_reviewer_receipt_needs_head_and_verdict_written_together(self):
+    def test_a_first_write_that_is_no_verdict_marks_the_record_started(self):
+        # A record reviewed before receipts existed: its pass is not this reviewer's.
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
+        self.assertEqual(self.edit("# Review 01 — b\n", "# Review 01 — b\n\n### F1 — y\n", "reviewer"), 0)
+        self.assertEqual(self.receipts(), {"verdict": ("started", "-")})
+
+    def test_head_moves_only_with_the_verdict(self):
         receipts = self.record.parent / "receipts" / "01-b.md"
         receipts.parent.mkdir()
         receipts.write_text(f"verdict pass {SHA} s t\n")
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
         new = "fedcba9876543210fedcba9876543210fedcba98"
-        # Head moved alone over a previous round's pass: the pass is not this reviewer's.
-        self.record.write_text(RECORD.replace("<not yet reviewed>", new).replace("requested\nAudit", "pass\nAudit"))
-        rc, err = self.hook("Edit", {"file_path": str(self.record), "old_string": "x", "new_string": f"Head: {new}"},
-                            "reviewer", "PostToolUse")
-        self.assertEqual(rc, 2)
-        self.assertIn("together", err)
-        # A fragment of the Verdict line: reported, not receipted.
-        rc, _ = self.hook("Edit", {"file_path": str(self.record), "old_string": "x", "new_string": "pass\nAudit"},
-                          "reviewer", "PostToolUse")
-        self.assertEqual(rc, 2)
-        self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA)})
+        # A Head moved over a previous round's pass, alone or with that pass as context.
+        for old, edit in ((f"Head: {SHA}", f"Head: {new}"),
+                          (f"Head: {SHA}\nVerdict: pass", f"Head: {new}\nVerdict: pass")):
+            rc, err = self.hook("Edit", {"file_path": str(self.record), "old_string": old, "new_string": edit},
+                                "reviewer")
+            self.assertEqual(rc, 2, edit)
+            self.assertIn("Verdict", err)
+        self.assertEqual(self.receipts(), {"verdict": ("pass", SHA)})
+        # The round's start: both back to their unreviewed form, in one edit.
+        self.assertEqual(self.edit(f"Head: {SHA}\nVerdict: pass", "Head: <under review>\nVerdict: requested",
+                                   "reviewer"), 0)
+        self.assertEqual(self.receipts(), {"verdict": ("requested", "-")})
 
     def test_a_receipt_after_an_undecodable_one(self):
         receipts = self.record.parent / "receipts" / "01-b.md"
         receipts.parent.mkdir()
         receipts.write_bytes(b"verdict requested - \xff t\n")
-        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
-        post = {"file_path": str(self.record), "old_string": "x", "new_string": f"Head: {SHA}\nVerdict: pass"}
-        self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse"), (0, ""))
-        self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA)})
+        rc, err = self.hook("Edit", {"file_path": str(self.record), "old_string": "Head: <not yet reviewed>\nVerdict: requested",
+                                     "new_string": f"Head: {SHA}\nVerdict: pass"}, "reviewer")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.receipts(), {"verdict": ("pass", SHA)})
+
+    def test_a_reviewers_first_write_ends_the_opening(self):
+        # A raise written, then the run ended before its verdict.
+        self.record.write_text(RECORD + "Stakes: high (raised: y)\n")
+        self.assertEqual(self.edit("(raised: y)", "(raised: y, z)", "reviewer"), 0)
+        for role in ("", "implementer"):
+            self.assertEqual(self.edit("Stakes: high (raised: y)\n", "", role), 2, role)
+            self.assertEqual(self.edit("Audit: requested\n", "", role), 2, role)
+
+    def test_a_record_reviewed_before_receipts_is_not_being_opened(self):
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("normal (x)", "high (x)"))
+        for role in ("", "implementer"):
+            self.assertEqual(self.edit("Stakes: high (x)", "Stakes: low (x)", role), 2, role)
 
     def test_an_unreadable_record_or_receipt_passes_nothing(self):
         # A directory where the gate expects a file: reading it fails, and the
@@ -228,9 +247,8 @@ class RecordGuard(unittest.TestCase):
         self.assertTrue(any("02-c.md" in line and "unreadable" in line for line in summary), summary)
 
     def test_no_receipt_from_anyone_else(self):
-        post = {"file_path": str(self.record), "old_string": "x", "new_string": "y"}
         for role in ("", "implementer"):
-            self.assertEqual(self.hook("Edit", post, role, "PostToolUse")[0], 0)
+            self.assertEqual(self.edit("Verdict: requested", "Verdict: requested\n", role), 0)
         self.assertFalse((self.record.parent / "receipts").exists())
 
     def test_files_outside_scratch_pass(self):
