@@ -181,4 +181,13 @@ guard 2 "git commit --no-verify -m x && git $P"
 guard 0 "git $P origin b"
 guard 0 "git commit --no-verify -m x"
 guard 0 "REVIEW_GATE=off git $P --no-verify origin b"
+# On a host without jq it matches the raw payload instead of letting everything through.
+mkdir -p "$T/nojq" && ln -sf "$(command -v cat)" "$T/nojq/cat"
+for c in "git $P --no-verify origin b" "git $P origin b"; do
+    want=0; [[ $c == *--no-verify* ]] && want=2
+    jq -nc --arg c "$c" '{tool_name:"Bash", tool_input:{command:$c}}' \
+        | PATH="$T/nojq" "$BASH" "$HOOKS/../no-verify-push.sh" 2>/dev/null
+    rc=$?
+    if [ "$rc" = "$want" ]; then echo "ok   $rc  guard without jq: $c"; else echo "FAIL $rc (want $want)  guard without jq: $c"; fail=1; fi
+done
 exit $fail

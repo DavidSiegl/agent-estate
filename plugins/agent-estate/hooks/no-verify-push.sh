@@ -8,9 +8,16 @@
 # false refusal costs one explained retry; what it misses is a flag spelt so
 # that no text match sees it, which is a deliberate bypass, not a slip.
 # REVIEW_GATE=off in the command lets it through, as it does the gate.
+# Without jq it matches the whole payload rather than the command alone, which
+# can only add false refusals (a description mentioning both words).
 set -uo pipefail
 
-cmd=$(jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
+payload=$(cat) || exit 0
+if command -v jq >/dev/null; then
+    cmd=$(jq -r '.tool_input.command // empty' <<<"$payload" 2>/dev/null) || exit 0
+else
+    cmd=$payload
+fi
 [[ $cmd == *push* && $cmd == *--no-verify* ]] || exit 0
 [[ $cmd == *REVIEW_GATE=off* ]] && exit 0
 
