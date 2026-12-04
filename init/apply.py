@@ -16,7 +16,8 @@ there. The steps:
 
 - .gitignore gets `CLAUDE.local.md` (Claude Code's personal, uncommitted instructions),
   `.scratch/` (scratch tracker or review gate) and what scripts/gate writes: quality.md
-  with any gate, and quality.json and the test and coverage files with the python one. Lines are
+  with any gate, the tests' test-results*.xml with the own one, and quality.json and the
+  test and coverage files with the python one. Lines are
   only ever added.
 - CLAUDE.md gets an `@docs/agents/README.md` import line, and AGENTS.md, which other
   tools read and which has no imports, a line telling the reader to read that file. Each
@@ -51,11 +52,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 GATE_DEV_TOOLS = ["mutmut", "mypy", "pymarkdownlnt", "pytest", "pytest-cov", "pytest-randomly", "ruff"]
-# What each kind of scripts/gate writes at the repo root (the --gate answer); `own` is the
-# report the starter gate's header invites.
+# What each kind of scripts/gate writes at the repo root (the --gate answer); `own` is what
+# the starter gate's header invites: the report and the tests' JUnit XML.
 GATE_OUTPUTS = {
     "python": [".coverage", "coverage.xml", "test-results.xml", "quality.md", "quality.json"],
-    "own": ["quality.md"],
+    "own": ["quality.md", "test-results*.xml"],
     "none": [],
 }
 # The lines that point CLAUDE.md and AGENTS.md at docs/agents/README.md: an import for

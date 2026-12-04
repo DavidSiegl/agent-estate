@@ -1,3 +1,5 @@
+{#- agent-estate's own .github/workflows/automerge.yml copies this script's helpers and merge
+    loop; tests/automerge_test.py fails when the two differ. -#}
 # Merges a pull request into main, with a merge commit, once the quality gate has passed
 # on its head commit, so a pull request lands without a human. Any file may change, as in
 # octoflow-ai's auto-merge (decided by agent-estate's owner on 2026-11-05). So an agent's pull request
@@ -67,6 +69,20 @@ jobs:
           behind_main() {
             gh api "repos/$GH_REPO/compare/main...$SHA" --jq .behind_by
           }
+          # Succeeds, saying why, when pull request $1 no longer needs this run: another run
+          # merged it, someone closed it, or a run updated it so its head is no longer $SHA.
+          # Fails when it still does, or cannot be read.
+          settled() {
+            local now
+            now=$(gh pr view "$1" --json state,headRefOid --jq '[.state, .headRefOid] | @tsv') || return 1
+            case $now in
+              MERGED*) echo "#$1: already merged" ;;
+              CLOSED*) echo "#$1: closed" ;;
+              *$'\t'"$SHA") return 1 ;;
+              *) echo "#$1: its head moved on from $SHA; that commit's own checks decide" ;;
+            esac
+          }
+
           # Every open pull request whose head is the commit that passed.
           if ! prs=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[] | select(.state == "open") | .number'); then
             echo "::error::could not list the pull requests at $SHA"
@@ -83,7 +99,7 @@ jobs:
             fi
             IFS=$'\t' read -r head branch base draft fork held <<<"$fields"
             if [ "$head" != "$SHA" ]; then
-              echo "#$pr: its head moved on from $SHA; that commit's own check decides"
+              echo "#$pr: its head moved on from $SHA; that commit's own checks decide"
               continue
             elif [ "$base" != main ] || [ "$draft" = true ] || [ "$fork" = true ] || [ "$held" = true ]; then
               echo "#$pr: held (base $base, draft $draft, fork $fork, no-automerge $held)"
@@ -101,6 +117,7 @@ jobs:
                   echo "::warning::#$pr: merged, but its branch $branch was not deleted"
                 continue
               fi
+              settled "$pr" && continue
               # The ruleset refuses a merge once main has moved on, as when another pull
               # request merged since the comparison above: then it needs the update below.
               if ! behind=$(behind_main) || [ "$behind" = 0 ]; then
@@ -111,8 +128,8 @@ jobs:
             fi
             if gh api --method PUT "repos/$GH_REPO/pulls/$pr/update-branch" \
                  -f expected_head_sha="$SHA" >/dev/null; then
-              echo "#$pr: $behind commits behind main; updated, and the check of its new head decides"
-            else
+              echo "#$pr: $behind commits behind main; updated, and the checks of its new head decide"
+            elif ! settled "$pr"; then
               echo "::error::#$pr: $behind commits behind main, and updating it failed (a conflict waits for a human)"
               failed=1
             fi

@@ -7,9 +7,9 @@
 # leaves the merge to that one's run. So a check the ruleset requires must come from a
 # workflow in `workflows:` below, or nothing runs once it passes. Two runs for one commit can
 # also both reach the merge; the loser finds the pull request merged or updated and says so.
-# Commit statuses are not read: nothing here posts one. The merge loop is a copy of the
-# template's: change both together. They already differ in one place: `settled`, which
-# stops two runs for one commit from both merging, exists only in this copy.
+# Commit statuses are not read: nothing here posts one. The helpers and the merge loop are
+# copies of the template's, which tests/automerge_test.py holds to the same text: change
+# both together.
 #
 # Held for a human: drafts, and pull requests labelled no-automerge, from forks, or into
 # another branch.
@@ -52,13 +52,14 @@ jobs:
             gh api "repos/$GH_REPO/compare/main...$SHA" --jq .behind_by
           }
           # Succeeds, saying why, when pull request $1 no longer needs this run: another run
-          # merged it, or updated it so its head is no longer $SHA. Fails when it still does,
-          # or cannot be read.
+          # merged it, someone closed it, or a run updated it so its head is no longer $SHA.
+          # Fails when it still does, or cannot be read.
           settled() {
             local now
             now=$(gh pr view "$1" --json state,headRefOid --jq '[.state, .headRefOid] | @tsv') || return 1
             case $now in
               MERGED*) echo "#$1: already merged" ;;
+              CLOSED*) echo "#$1: closed" ;;
               *$'\t'"$SHA") return 1 ;;
               *) echo "#$1: its head moved on from $SHA; that commit's own checks decide" ;;
             esac

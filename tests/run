@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs every test suite in the repo: tests/*_test.py, the plugins' hooks/*_test.py and
-# hooks/*_test.sh, and their pi extensions' pi/*_test.ts. Runs them all even after one fails, then names each that failed and exits
+# hooks/*_test.sh, their pi extensions' pi/*_test.ts, and their skills' scripts/*_test.mjs. Runs them all even after one fails, then names each that failed and exits
 # 1; exits 0 when every one passed. The CI workflow Tests runs it on every pull request.
 #
 #     tests/run
@@ -18,12 +18,12 @@ failed=()
 # A pattern that matches nothing stays literal and fails as a missing file, so a suite that
 # moved is reported rather than silently skipped.
 for t in "$root"/tests/*_test.py "$root"/plugins/*/hooks/*_test.py "$root"/plugins/*/hooks/*_test.sh \
-    "$root"/plugins/*/pi/*_test.ts; do
+    "$root"/plugins/*/pi/*_test.ts "$root"/plugins/*/skills/*/scripts/*_test.mjs; do
     name=${t#"$root"/}
     echo "== $name"
     case $t in
         *.py) uv run --quiet --no-project --with jinja2==3.1.6 python3 "$t" ;;
-        *.ts) node --test "$t" ;;
+        *.ts | *.mjs) node --test "$t" ;;
         *) bash "$t" ;;
     esac || failed+=("$name")
 done
