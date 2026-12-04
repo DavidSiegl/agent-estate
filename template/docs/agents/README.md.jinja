@@ -58,9 +58,20 @@ header says what it checks and what CI expects of it. Fix what it reports.
 Run it before handing a branch to review.
 {%- else -%}
 Don't run it locally, before pushing or at any other time: CI runs it on every pull request (see "CI and merging"),
-and CI's verdict is the one that counts. Push the branch once it is whole, then read the report on the pull request,
-{% if ci == 'jenkins' %}the `quality.md` archived with the build its status links to{% else %}the `gate` check's job summary{% endif %}, and push the fixes. A test you are
-writing or fixing may still be run on its own; the whole gate is CI's.
+and CI's verdict is the one that counts. Push the branch once it is whole, then read the report on the pull request
+and push the fixes.
+{%- if ci == 'jenkins' %}
+The report is the `quality.md` archived with the build its status links to; when the gate could not judge and wrote
+none, the build's log says why.
+{%- else %}
+The report is the `gate` check's job summary; when the gate could not judge and wrote none, the job's log says why.
+{%- endif %}
+{%- if gate == 'python' and automerge %}
+A passing gate can still list findings to weigh, and auto-merge merges on a pass: open the pull request as a draft,
+and mark it ready once each is fixed or justified.
+{%- endif %}
+Two things may still run locally: a test you are writing or fixing, on its own, and `scripts/gate` itself while you
+are writing or changing that script.
 {%- endif %}
 {%- endif %}
 {%- if ci != 'none' %}

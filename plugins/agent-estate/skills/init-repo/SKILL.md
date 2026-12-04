@@ -77,8 +77,9 @@ inline markers (or `.rej` files) to resolve before committing.
   next `copier update` rewrites those files. apply.py only appends one line to `CLAUDE.md` (an
   import) and to `AGENTS.md` (a pointer, for tools other than Claude Code), and leaves an
   `AGENTS.md` that is a symlink alone.
-- For a Python gate, run `uv run pytest` and `scripts/gate`. Findings already in the
-  repo do not block; only lines a change adds count.
+- For a Python gate with `ci` none, run `uv run pytest` and `scripts/gate`. Findings
+  already in the repo do not block; only lines a change adds count. With `ci` set, the
+  setup's pull request is that check: the rendered README forbids running the gate locally.
 - Commit `.copier-answers.yml` with the rest; it is what `copier update` works from.
 - With `ci` set: the CI side is the user's (the README's "Jenkins" section lists it). Once CI reports on a pull
   request, `init/github-rules.py` sets the `ci-cd` ruleset; it needs Administration: write, which the agents' token
