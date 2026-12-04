@@ -351,7 +351,7 @@ pi -p --mode json --session-id "$SID" --tools read,grep,find,ls,bash,edit,write 
 wait
 ```
 
-Resume with the same `--session-id`. Check each log as `cross-review`'s "In pi"
+Resume with the same `--session-id`. Check each log as `cross-review`'s `pi.md`
 says, since `pi -p` exits 0 even when the run failed. pi has no per-path deny,
 so the implementer leaving `spec.md` alone rests on this skill's instruction
 (`TODO.md` tracks it).

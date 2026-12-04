@@ -20,7 +20,7 @@ control, and what is theirs to read or change by design; what is out of scope>
 
 ## Checks
 
-<the auditor's: each check in cross-review's "Security audit", step 2, and the
+<the auditor's: each check in cross-review's audit.md, step 2, and the
 two whole-repo checks, with applied or not and why>
 
 ## Findings

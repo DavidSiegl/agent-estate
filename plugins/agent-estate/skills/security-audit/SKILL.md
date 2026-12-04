@@ -77,7 +77,7 @@ explains each detail of that line (the absolute `Edit(/…)` rule, `Agent` and
 to tell a run that failed: here the check is the report's `Audit:` line, which
 must name the `Head:` sha. A `blocked` one goes to the user with its reason.
 
-In pi, the same run as `cross-review`'s "In pi" describes, with
+In pi, the same run as `cross-review`'s `pi.md` describes, with
 `"/skill:security-audit run $REPORT"`, `--tools read,grep,find,ls,bash,edit` and
 a bash timeout of two hours; there the auditor writing only its report rests on
 this skill's instruction.
@@ -98,7 +98,7 @@ do not fix, commit, or write any file but the report.
    theirs by design. Severity is judged against this, so a reader who disagrees
    with a finding's severity can see which assumption to change.
 3. **Walk the checklist** over the code as it stands: the six checks in
-   `cross-review`'s "Security audit", step 2, where "added, moved, loosened or
+   `cross-review`'s `audit.md`, step 2, where "added, moved, loosened or
    removed" reads as "present". Then two that a diff never shows:
    - **history**: a secret ever committed is still in every clone, even when a
      later commit deleted it (`git log -p --all -G '<pattern>'` for key, token
