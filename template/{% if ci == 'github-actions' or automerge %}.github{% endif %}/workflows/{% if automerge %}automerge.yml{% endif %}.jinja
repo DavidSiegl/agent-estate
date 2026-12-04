@@ -70,13 +70,14 @@ jobs:
             gh api "repos/$GH_REPO/compare/main...$SHA" --jq .behind_by
           }
           # Succeeds, saying why, when pull request $1 no longer needs this run: another run
-          # merged it, or updated it so its head is no longer $SHA. Fails when it still does,
-          # or cannot be read.
+          # merged it, someone closed it, or a run updated it so its head is no longer $SHA.
+          # Fails when it still does, or cannot be read.
           settled() {
             local now
             now=$(gh pr view "$1" --json state,headRefOid --jq '[.state, .headRefOid] | @tsv') || return 1
             case $now in
               MERGED*) echo "#$1: already merged" ;;
+              CLOSED*) echo "#$1: closed" ;;
               *$'\t'"$SHA") return 1 ;;
               *) echo "#$1: its head moved on from $SHA; that commit's own checks decide" ;;
             esac

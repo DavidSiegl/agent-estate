@@ -1,10 +1,10 @@
 // Tests claude-project-dir.mjs's name derivation and its lookup in a scratch
 // config directory. Run: node --test plugins/agent-estate/skills/automate-me/scripts/claude-project-dir_test.mjs
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { projectDir, projectDirName } from "./claude-project-dir.mjs";
 
 // 251 characters, so its name is cut to 200 and gains a hash. "feo44x" is the
@@ -13,9 +13,14 @@ import { projectDir, projectDirName } from "./claude-project-dir.mjs";
 const LONG = `/${"a".repeat(250)}`;
 const LONG_NAME = `-${"a".repeat(199)}-feo44x`;
 
+// The scratch config directories config() made, removed once every test has run.
+const roots = [];
+after(() => Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))));
+
 /** A scratch Claude config directory holding projects/<name>/ for each name. */
 async function config(...names) {
   const root = await mkdtemp(join(tmpdir(), "claude-project-dir-test-"));
+  roots.push(root);
   for (const name of names) await mkdir(join(root, "projects", name), { recursive: true });
   return root;
 }

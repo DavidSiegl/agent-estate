@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests for init/apply.py: run `python3 tests/apply_test.py`. They cover what it does outside
-a git work tree, where its steps never start, and its AGENTS.md step in a scratch repo with
-the scratch tracker, no ticket sync and no gate, so no step calls gh."""
+a git work tree, where its steps never start, and, in a scratch repo with the scratch tracker
+and no ticket sync, so no step calls gh: its AGENTS.md step with no gate, and the .gitignore
+lines the own gate gets."""
 import os
 import subprocess
 import sys

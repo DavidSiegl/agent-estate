@@ -23,3 +23,20 @@
   to the user's global `CLAUDE.md`. Closes when the plugin ships those rules where any install reads them (a short
   skill `/steward` and pi both load, or a section of `trunk-based`), and pi has a way to watch a pull request or the
   README says it has none.
+
+- **Auto-merge's `settled` misreads two races.** Both copies of the merge loop (`.github/workflows/automerge.yml`,
+  and the template's, which `tests/automerge_test.py` holds to the same text). Review 27, F3: "GitHub's
+  update-branch is asynchronous: the PUT returns 202 before the head moves. So when run A has just started an update
+  and run B's PUT with `expected_head_sha=$SHA` is refused (422, update in progress), B's `settled` still sees head
+  `$SHA` and returns 1. B then logs 'a conflict waits for a human' and goes red, while the pull request is being
+  updated normally." Not confirmed against GitHub. F4: "If `gh pr merge` merges and still exits non-zero (for example
+  a network error after the merge), `settled` prints 'already merged' and the run goes green. The head branch is never
+  deleted and nothing warns." Closes when a refused update re-reads the head after a short wait before calling the
+  pull request stuck, once GitHub's response to concurrent update-branch calls has been seen; and the merge arm
+  deletes the branch, or warns, when `settled` finds the pull request merged after its own `gh pr merge` failed.
+
+- **`apply.py` writes a second `.gitignore` header when a gate gains an output.** Review 27, F5: "An existing
+  own-gate repo already has `# What scripts/gate writes` above `quality.md`. On update, only `test-results*.xml` is
+  missing, so it is appended under a second copy of the same header." `ensure_lines` (`init/apply.py:96-105`) always
+  writes its comment above the lines it adds. Closes when it appends missing lines under an existing copy of its
+  comment, and `tests/apply_test.py` covers an update that adds one line.
