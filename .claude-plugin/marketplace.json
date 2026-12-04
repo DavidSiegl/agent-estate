@@ -5,7 +5,7 @@
     {
       "name": "agent-estate",
       "source": "./plugins/agent-estate",
-      "description": "Apply and maintain the per-repo agent setup (tracker, review gate, quality gate) from this repo's Copier template."
+      "description": "Skills, hooks and an agent for coding agents across repos: a .scratch/ ticket tracker synced to GitHub issues, cross-session review behind a push gate, trunk-based branching, and the Copier template that applies the per-repo setup (tracker, review gate, quality gate)."
     }
   ]
 }
