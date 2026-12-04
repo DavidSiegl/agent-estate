@@ -9,11 +9,11 @@ Accepted: not yet
 
 ## Why
 
-<what is wrong or missing today, grounded at file:line>
+<what is wrong or missing today, as behaviour; the spec holds the file:line>
 
 ## What
 
-<the change, grounded at file:line>
+<the change, as the behaviour it makes work; the spec holds the file:line>
 
 ## Acceptance
 

@@ -88,8 +88,10 @@ changing one is a round (below).
 Load `spec-generic` for the interview and the split, and write every ticket in
 the shape of `templates/ticket.md`, whatever shape `spec-generic` gives: its
 `Dispatch: none` and `Accepted: not yet` lines are what L2's frontier selects
-on, and its `Batch:`, `## Acceptance` and `Security audit:` are yours to fill. Then show the user the tickets in dispatch order, each
-with its criteria, and settle them.
+on, and its `Batch:`, `## Acceptance` and `Security audit:` are yours to fill.
+In place of `spec-generic`'s approval of the breakdown, show the user the
+tickets in dispatch order, each with its criteria, and settle breakdown and
+criteria together.
 
 **The user's agreement to the tickets is the one approval the lead asks for.**
 From then on it dispatches without asking, and comes back to the user only for:
@@ -168,7 +170,7 @@ made for you on a branch of its own: work and commit there, and make no other
 branch. The spec is the thing under test first.
 
 1. **Challenge before claiming.** Read the spec, the ticket, and every
-   `file:line` it cites. Write `## Challenge` with anything of these three kinds:
+   `file:line` the spec cites for it. Write `## Challenge` with anything of these three kinds:
    a requirement you cannot ground in the code; an acceptance criterion you
    cannot see how to make observable or test; two readings of a sentence that
    lead to different code. If any is real, set `Status: needs-info`, address it

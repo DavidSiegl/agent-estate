@@ -9,11 +9,10 @@
   those helpers' messages name what the caller calls the commit, if that costs less than the parameter it seems to
   need.
 
-- **Four skills do the job of a mattpocock-skills skill without saying how they differ.** `handover`, `/handoff` and
+- **Three skills do the job of a mattpocock-skills skill without saying how they differ.** `handover`, `/handoff` and
   `/claude-handoff` all write a document for a fresh context to continue from (`handover` is hook-driven and read back
   after `/clear`; `/handoff` writes to `$TMPDIR` for another agent; `/claude-handoff`, under pocock's `in-progress/`,
-  starts a background agent on it at once). `spec-generic` covers `/grill-with-docs`, `/to-spec` and `/to-tickets` in
-  one pass, interviewing where `/to-spec` refuses to. `ticket-generic` and `/implement` both implement a ticket. `lead`
+  starts a background agent on it at once). `ticket-generic` and `/implement` both implement a ticket. `lead`
   and `/implement-spec` both build a spec's tickets in parallel from one coordinating session (`lead` dispatches
   headless implementer sessions and accepts each ticket itself; `/implement-spec` runs implementer subagents onto one
   integration branch), and `/chief-of-staff`, also under `in-progress/`, coordinates subagents toward a long-running
