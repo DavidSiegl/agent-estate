@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Run a feature from one lead session that talks with the user, owns the spec and acceptance, and builds nothing itself — it dispatches a headless implementer per ticket into its own worktree, in parallel, then cross-review's reviewer and, on high stakes or opt-in, its security auditor; it rules on scope and accepts each ticket by running its criteria. Use when the user wants a feature or a set of tickets built end to end, asks for a lead, master or orchestrating session, asks to dispatch or parallelise tickets or to spawn implementer, reviewer or auditor sessions, or when a ticket carries `Dispatch:`, `Accepted:`, `## Acceptance` or `## Challenge`. Builds on `cross-review`, which runs the review.
+description: Run a feature from one lead session that talks with the user, owns the spec and acceptance, and builds nothing itself — it dispatches a headless implementer per ticket into its own worktree, in parallel, then cross-review's reviewer and, on high stakes or opt-in, its security auditor; it rules on scope, accepts each ticket by running its criteria, and ships the accepted tickets as one pull request per batch, so CI builds once per batch. Use when the user wants a feature or a set of tickets built end to end, asks for a lead, master or orchestrating session, asks to dispatch or parallelise tickets or to spawn implementer, reviewer or auditor sessions, or when a ticket carries `Batch:`, `Dispatch:`, `Accepted:`, `## Acceptance` or `## Challenge`. Builds on `cross-review`, which runs the review.
 ---
 
 # Lead session
@@ -9,6 +9,9 @@ The session the user talks to is the **lead**. It holds the request, the spec
 and every decision, and it writes no code. Each ticket is built by a headless
 implementer session in a worktree of its own, reviewed by `cross-review`'s
 reviewer (and auditor), and accepted by the lead running the ticket's criteria.
+Accepted tickets fold onto their batch branch, and each batch goes out as one
+pull request, so CI builds once per batch rather than once per ticket
+(`trunk-based`, "The branch lifecycle").
 
 Separate sessions close three gaps a single one leaves:
 
@@ -26,7 +29,7 @@ lead reads *states*, not work, so it lasts the whole feature.
 
 | Role | Runs as | Produces | Validates | May write |
 |---|---|---|---|---|
-| **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Dispatch:`, rulings, `Accepted:` | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/`, and `Ruling (L):` lines on a review record — never code |
+| **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Batch:`, `Dispatch:`, rulings, `Accepted:`, a batch's pull request | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/`, `Ruling (L):` lines on a review record, and batch branches, by fast-forward only — never code |
 | **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's lines `cross-review` Role 1 fills in |
 | **Reviewer** (R) | `claude -p`, `cross-review` Role 2 | findings, `Head:`, `Verdict:` | the diff, against the ticket | `.scratch/reviews/**` |
 | **Auditor** (A) | `claude -p`, `cross-review`'s "Security audit" | `S` findings, `Audit:` | the diff, for what it lets an attacker do | `.scratch/reviews/**` |
@@ -63,6 +66,7 @@ tracker's `Status:` and `Blocked by:` it adds:
 | Line / section | Written by | Meaning |
 |---|---|---|
 | `Security audit:` | L | `yes` when the user asked for an audit of this ticket, or it touches authentication, secrets or what is exposed whatever its stakes; else `no`. `cross-review` audits `high` stakes regardless. |
+| `Batch:` | L, in L1 | The branch the ticket ships on, one pull request per batch. `<feature-slug>` by default: the whole feature in one pull request. Split a feature into batches only when one pull request would be too big to review in a sitting, or when part of it must reach the default branch before the rest can be built. A batch waits on whole earlier batches, never on part of one. |
 | `Dispatch:` | L | `<branch> <worktree path> <implementer session id>`, written before launch; `none` until then. After a `/clear` it is how the lead finds the run again. |
 | `Accepted:` | **L only** | `not yet` / `yes (<sha>, <date>)` / `no — see Comments`. Deliberately not `Status:`, which the frontier scan reads. |
 | `## Acceptance` | L, before dispatch | Numbered criteria `A1..An`, each observable without reading the code |
@@ -83,7 +87,7 @@ changing one is a round (below).
 Load `spec-generic` for the interview and the split, and write every ticket in
 the shape of `templates/ticket.md`, whatever shape `spec-generic` gives: its
 `Dispatch: none` and `Accepted: not yet` lines are what L2's frontier selects
-on, and its `## Acceptance` and `Security audit:` are yours to fill. Then show the user the tickets in dispatch order, each
+on, and its `Batch:`, `## Acceptance` and `Security audit:` are yours to fill. Then show the user the tickets in dispatch order, each
 with its criteria, and settle them.
 
 **The user's agreement to the tickets is the one approval the lead asks for.**
@@ -95,8 +99,9 @@ the repo does not make on its own.
 ## L2 — dispatch the frontier
 
 The frontier is every ticket that is `ready-for-agent`, has `Dispatch: none`,
-and whose `Blocked by:` tickets are all `Accepted: yes` with their branch merged
-into the default branch. Run up to **three implementers at once** unless the user
+and whose `Blocked by:` tickets are all `Accepted: yes` and folded onto its
+batch branch (L6), and whose batch's earlier batches have all merged into the
+default branch. Run up to **three implementers at once** unless the user
 named another number. Tickets whose tests share a resource (a port, a database,
 a host) do not run together: dispatch the second when the first is accepted.
 
@@ -108,7 +113,10 @@ git -C "$MAIN" fetch -q origin || exit 1
 BR=<feature-slug>-NN
 WT=$(dirname "$MAIN")/$(basename "$MAIN")-$BR
 TICKET=$MAIN/.scratch/<feature-slug>/issues/NN-<slug>.md
-git -C "$MAIN" worktree add -q -b "$BR" "$WT" origin/HEAD || exit 1
+BATCH=<the ticket's Batch:>
+git -C "$MAIN" rev-parse -q --verify "refs/heads/$BATCH" >/dev/null ||
+  git -C "$MAIN" branch -q --no-track "$BATCH" origin/HEAD || exit 1
+git -C "$MAIN" worktree add -q -b "$BR" "$WT" "$BATCH" || exit 1
 SID=$(cat /proc/sys/kernel/random/uuid) || exit 1
 ```
 
@@ -127,7 +135,9 @@ Each with `run_in_background: true` and the sandbox disabled, for the reasons
 `cross-review` gives for the reviewer's launch, whose launch-line notes also
 explain the absolute `Edit(/…)` rule, `Agent` and `Task` both, and
 `--allowedTools` going last. The ticket lives in the main checkout because
-`.scratch/` is gitignored and a new worktree has none.
+`.scratch/` is gitignored and a new worktree has none. The batch branch is made
+at its first dispatch and never checked out: L6 moves it, and a branch checked
+out in some worktree cannot be moved that way.
 
 The bare `Bash` is the cost of unattended work, and `ready-for-agent` is the
 judgement that it is affordable. If it is not, the ticket was mislabelled: hand
@@ -153,7 +163,10 @@ branch. The spec is the thing under test first.
    test where the lane has a test layer, and `## Comments` names which test
    covers which criterion, or says which has none and why.
 3. **Commit and open the review record**: `cross-review` Role 1, facts only,
-   with `Audit: requested` when that skill's "Security audit" says one is due
+   with `Base:` the merge base with the ticket's `Batch:` branch
+   (`git merge-base HEAD <batch>`) rather than the default branch, since the
+   tickets folded onto it before this one passed their own records, and with
+   `Audit: requested` when that skill's "Security audit" says one is due
    (the ticket's `Security audit: yes` is one such case). Then **stop**. The
    lead launches the reviewer and the auditor; you do not, and you do not push.
 
@@ -244,34 +257,53 @@ of the change: its own `Check:` command or `Observe:` step, as a black box. The
 implementer's tests and `## Comments` are its claim of verification, which this
 checks; passing them is not evidence that a criterion holds.
 
-- Every criterion holds: `Accepted: yes (<head sha>, <date>)`. Push the branch
-  from the worktree and open its pull request the way the repo does. A hook that
-  refuses the pull request for something missing from the change (the README, a
-  version) is the implementer's to fix: resume it, and it is a review round.
+- Every criterion holds: `Accepted: yes (<head sha>, <date>)`, then fold the
+  ticket onto its batch branch by moving that branch to the accepted head, as a
+  fast-forward only, so the batch's head is always a commit a record passed and
+  the review gate lets it through:
+
+  ```bash
+  SHA=<the accepted head sha>
+  OLD=$(git -C "$MAIN" rev-parse "refs/heads/$BATCH") || exit 1
+  git -C "$MAIN" merge-base --is-ancestor "$OLD" "$SHA" &&
+    git -C "$MAIN" update-ref "refs/heads/$BATCH" "$SHA" "$OLD"
+  ```
+
+  Exit status 1 from `merge-base` means another ticket was folded in since this
+  one started. Resume the implementer to merge `$BATCH` into its branch and
+  commit; that is a review round, which `cross-review`'s Rounds limits to what
+  the merge resolved. Then accept again at the new head, and fold.
 - One does not: `Accepted: no — see Comments`, the failing criterion and what
   was observed under `## Comments`, `Status: ready-for-agent`, and resume the
   implementer with the ticket path. A criterion that fails after a passing
   review means one of them was misread, so it re-challenges before fixing.
   Acceptance failures stay off the record.
 
-Once a pull request is open, tickets blocked by it wait for its merge. In a repo
-with auto-merge, watch it with `gh pr checks <n> --watch` in the background and
-dispatch when it merges; in one without, tell the user it is ready to merge.
+Once every ticket of a batch is folded, push the batch branch,
+`git -C "$MAIN" push -u origin "$BATCH"`, and open its one pull request the way
+the repo does, naming each ticket in it. A hook that refuses the pull request
+for something missing from the change (the README, a version) is for the
+implementer of the last ticket folded: resume it, it is a review round, and
+the fix folds like any other head. The batches after it wait for its merge. In
+a repo with auto-merge, watch it with `gh pr checks <n> --watch` in the
+background and dispatch when it merges; in one without, tell the user it is
+ready to merge.
 
 ## Keeping the user informed
 
 Each background run wakes the lead when it exits: handle that run, then
 dispatch whatever the frontier now allows. Report one line per ticket that
 changed, in its own words: `03 retry on 429: implementing`, `in review, round
-2`, `accepted, PR #61`, `waiting on you: <question>`.
+2`, `accepted onto <batch>`, `waiting on you: <question>`, and one per batch
+once its pull request opens: `<batch>: PR #61`.
 
 A usage limit stops dispatch: launch nothing until the reset time the log
 gives, and tell the user that time. Runs already going finish on their own.
 
-After a `/clear`, the state is on disk: each ticket's `Status:`, `Dispatch:`
-and `Accepted:`, and the records they name. Rebuild the board from those, and
-check `ps` for implementer, reviewer and auditor runs still going before
-relaunching any.
+After a `/clear`, the state is on disk: each ticket's `Status:`, `Batch:`,
+`Dispatch:` and `Accepted:`, whether its accepted sha is on its batch branch,
+and the records they name. Rebuild the board from those, and check `ps` for
+implementer, reviewer and auditor runs still going before relaunching any.
 
 ## In pi
 
@@ -305,6 +337,7 @@ so the implementer leaving `spec.md` alone rests on this skill's instruction
   `Audit: pass` for the same sha where an audit is due, written by A.
 - Every `escalated` finding has a `Ruling (L):` that cites a line.
 - `Accepted: yes` names the same head sha, written by L from running the
-  criteria, not from the diff or the implementer's report.
+  criteria, not from the diff or the implementer's report, and that sha is on
+  the ticket's batch branch.
 - No role wrote a line that belongs to another. If one did, the line is void and
   its owner rewrites it.
