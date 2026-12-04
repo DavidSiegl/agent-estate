@@ -118,8 +118,10 @@ grep -m1 '^Head:' "$REVIEWS/NN-<slug>.md"
 The run failed when it exited 124 or 137 (the timeout), when `is_error` is `true`, or
 when `Head:` is not the sha you asked it to review. `subtype` reads `success` even then. A usage limit gives
 `usage_limit_reached` and the reset time in the result text, after a few
-seconds and two turns. The record keeps the previous round's `Verdict`, so a
-round-2 failure still reads `findings`. Read `$LOG.err` too, say why to the
+seconds and two turns. A run that failed early leaves the previous round's
+`Verdict` and `Head:`, and one that failed after the reviewer's round start
+leaves `Verdict: requested` with `Head: <under review>`; neither is this
+round's verdict. Read `$LOG.err` too, say why to the
 user, and relaunch the same round after the reset. Nothing else will wake you
 then, so wait in a background run that ends at the reset time,
 `sleep $(( <reset epoch> - $(date +%s) ))` with `run_in_background: true`.

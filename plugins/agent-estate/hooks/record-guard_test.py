@@ -64,7 +64,7 @@ class RecordGuard(unittest.TestCase):
         self.assertEqual(self.edit("Verdict: requested", "Verdict: pass"), 2)
         self.assertEqual(self.edit("Verdict: requested", "Verdict: pass", "implementer"), 2)
         self.assertEqual(self.edit("Verdict: requested", "Verdict: pass", "auditor"), 2)
-        self.assertEqual(self.edit("Verdict: requested", "Verdict: pass", "reviewer"), 0)
+        self.assertEqual(self.edit("<not yet reviewed>\nVerdict: requested", f"{SHA}\nVerdict: pass", "reviewer"), 0)
 
     def test_a_fragment_of_a_line_is_judged_by_the_whole_line(self):
         self.assertEqual(self.edit("requested\nAudit", "pass\nAudit", "implementer"), 2)
@@ -185,8 +185,9 @@ class RecordGuard(unittest.TestCase):
         self.assertEqual(self.receipts(), {"verdict": ("pass", SHA), "audit": ("pass", SHA)})
 
     def test_a_fragment_of_the_verdict_line_is_receipted_as_the_line_reads(self):
-        self.assertEqual(self.edit("requested\nAudit", "findings\nAudit", "reviewer"), 0)
-        self.assertEqual(self.receipts(), {"verdict": ("findings", "-")})
+        self.assertEqual(self.edit("reviewed>\nVerdict: requested", f"reviewed> {SHA}\nVerdict: findings", "reviewer"), 2)
+        self.assertEqual(self.edit("<not yet reviewed>\nVerdict: requested", f"{SHA}\nVerdict: findings", "reviewer"), 0)
+        self.assertEqual(self.receipts(), {"verdict": ("findings", SHA)})
 
     def test_a_first_write_that_is_no_verdict_marks_the_record_started(self):
         # A record reviewed before receipts existed: its pass is not this reviewer's.
@@ -208,10 +209,19 @@ class RecordGuard(unittest.TestCase):
             self.assertEqual(rc, 2, edit)
             self.assertIn("Verdict", err)
         self.assertEqual(self.receipts(), {"verdict": ("pass", SHA)})
+        # The verdict alone, over a sha that got another: it would pass that sha.
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "findings\nAudit"))
+        self.assertEqual(self.edit("Verdict: findings", "Verdict: pass", "reviewer"), 2)
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
         # The round's start: both back to their unreviewed form, in one edit.
         self.assertEqual(self.edit(f"Head: {SHA}\nVerdict: pass", "Head: <under review>\nVerdict: requested",
                                    "reviewer"), 0)
         self.assertEqual(self.receipts(), {"verdict": ("requested", "-")})
+
+    def test_a_reset_is_allowed_whatever_the_verdict_reads(self):
+        # Verdict set back to requested by another session, Head still naming a sha.
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA))
+        self.assertEqual(self.edit(f"Head: {SHA}", "Head: <under review>", "reviewer"), 0)
 
     def test_a_receipt_after_an_undecodable_one(self):
         receipts = self.record.parent / "receipts" / "01-b.md"

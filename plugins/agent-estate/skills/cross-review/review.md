@@ -12,8 +12,8 @@ auditor's.
    about to review. Note both in the round's section. If `Head:` names a sha
    (a later round, or a record reviewed before receipts), first set `Head:`
    back to `<under review>` and `Verdict:` to `requested`, in one edit: the
-   hook lets `Head:` move only with `Verdict:`, so no sha stands beside a
-   verdict given for another.
+   hook lets a verdict be written only over that form, so no sha stands
+   beside a verdict given for another.
 2. Run the passes the diff earns, at the depth `Stakes:` gives (`SKILL.md`'s
    Stakes table; in a later round, its Rounds). Run
    `/code-review <level> <Base>..<HEAD sha>`, plus the spec conformance pass

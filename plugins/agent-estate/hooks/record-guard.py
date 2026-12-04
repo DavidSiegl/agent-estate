@@ -22,8 +22,9 @@ Lines owned (a line is one that starts with the key, as the gate reads them):
     auditor may leave the record with fewer, since a raise taken back makes
     the audit no longer due. A Stakes line as the gate reads one
     (`low_stakes` in git/pre-push).
-    The reviewer moves `Head:` only in the edit that changes `Verdict:`, so
-    that a sha never stands beside a verdict given for another.
+    The reviewer writes a verdict only over the unreviewed form of both
+    lines, and with a sha on `Head:`; it may always set both back to that
+    form. So a sha never stands beside a verdict given for another.
     While a record has no receipt (below) and its `Head:` names no sha, no
     reviewer or auditor has written on it, so it is still being opened: the
     session opening it, an interactive one or an implementer, may set its
@@ -49,12 +50,12 @@ no-verify-push.sh: a false refusal costs one explained retry; what it misses
 is a deliberate bypass, and the receipts catch that at the gate.
 
 Receipts, for a Write, Edit or MultiEdit it lets a `reviewer` or `auditor`
-make to a record: when the call changes the role's state line (`Verdict:`
-for the reviewer, `Audit:` for the auditor), appends to
+make to a record: when the call changes the role's state (`Verdict:` and
+`Head:` for the reviewer, `Audit:` for the auditor), appends to
 <records dir>/receipts/<record name> that state, with the sha beside it
 (`Head:`'s, or `Audit:`'s own), as the call leaves the record. The role's
 first write to a record that has none of its receipts yet, if it changes no
-such line, appends `started` instead, which passes nothing and ends the
+such state, appends `started` instead, which passes nothing and ends the
 record's opening. Nothing is appended that repeats the last receipt of its
 kind. A receipt line is
 
@@ -96,10 +97,13 @@ RECORD_OWNERS = {"Head": "reviewer", "Verdict": "reviewer", "Audit": "auditor"}
 TICKET_KEYS = ("Accepted", "Dispatch")
 # The roles a skill's launch line sets; every other session is interactive.
 LAUNCHED = ("implementer", "reviewer", "auditor")
-# The roles that may take a high Stakes line off a record that has a receipt.
+# The roles that may take a high Stakes line off a record no longer being opened.
 STAKES_OWNERS = ("reviewer", "auditor")
-# The roles that may open a record: change its Stakes and Audit lines freely until it has a receipt.
+# The roles that may open a record: lower its Stakes and drop Audit: requested
+# while it is being opened (the module docstring says when that ends).
 OPENERS = ("", "implementer")
+# The (state, sha) of Head: and Verdict: before any reviewer has written them.
+UNREVIEWED = ("requested", "-")
 # Role -> the kind of receipt its writes leave, and the key of its state line.
 RECEIPT_KINDS = {"reviewer": ("verdict", "Verdict"), "auditor": ("audit", "Audit")}
 
@@ -180,7 +184,8 @@ def text_after(tool: str, data: dict, before: str) -> str | None:
 
 def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
     """Why this session may not turn before into now, for a file of kind what;
-    None if it may. opening: the file is a record with no receipt yet."""
+    None if it may. opening: the file is a record still being opened, as the
+    module docstring defines it."""
     if what == "receipt":
         return "Only the record-guard hook writes receipts; no session edits them."
     if what == "ticket":
@@ -203,11 +208,11 @@ def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
             any(not unreviewed(line) for line in dropped)
             or not (opener or any(line.startswith("Audit:") for line in added))):
         return "Once on a record, the Audit: line stays for every later round (cross-review, \"Security audit\")."
-    if ROLE == "reviewer" and owned_lines(before, ["Head"]) != owned_lines(now, ["Head"]) \
-            and owned_lines(before, ["Verdict"]) == owned_lines(now, ["Verdict"]):
-        return ("Move Head: only in the edit that changes Verdict:, so no sha stands beside a verdict given "
-                "for another. At a round's start set both to their unreviewed form in one edit "
-                "(cross-review's review.md, step 1).")
+    was, will = owned_state(before, "verdict"), owned_state(now, "verdict")
+    if ROLE == "reviewer" and was != will and will != UNREVIEWED and not (was == UNREVIEWED and will[1] != "-"):
+        return ("A verdict is written only over Head: and Verdict: in their unreviewed form, together with "
+                "the sha it is for, so no sha stands beside a verdict given for another. Set both back first, "
+                "`Head: <under review>` and `Verdict: requested` in one edit (cross-review's review.md, step 1).")
     if ROLE not in STAKES_OWNERS and not opener and len(high_stakes_lines(now)) < len(high_stakes_lines(before)):
         return ("A Stakes line that mentions high stays on the record; only the reviewer or the auditor "
                 "may take one off (cross-review, \"Stakes and severity\": the reviewer raises, never lowers).")
@@ -258,7 +263,7 @@ def leave_receipt(record: str, before: str, now: str, session: str) -> None:
             mine = [tuple(line.split()[1:3]) for line in f if line.startswith(kind + " ")]
     except FileNotFoundError:
         mine = []
-    if owned_lines(before, [key]) != owned_lines(now, [key]):
+    if owned_state(before, kind) != owned_state(now, kind):
         entry = owned_state(now, kind)
     elif not mine:
         entry = ("started", "-")
