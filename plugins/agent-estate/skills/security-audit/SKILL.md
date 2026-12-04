@@ -52,7 +52,8 @@ by `ls -t "$AUDITS"/*.md | head -1` run before the copy, since names sort `-10`
 before `-2`) and
 `## Known`: every ticket under `$AUDITS/issues/` whose `Status:` is not
 `resolved`, a `wontfix` one marked so, so a finding the user declined is named
-rather than ticketed again. Nothing else: no summary of the
+rather than ticketed again. An open one whose `## Why` lacks the line step 4
+gives it, written before that line existed, gets it now. Nothing else: no summary of the
 code and no suspicion of your own, for the reason `cross-review` keeps its
 record to facts.
 
@@ -153,11 +154,39 @@ reads the report's threat model and finding in its place.
   host or a setting outside the repo.
 - `Security audit: yes`, so `cross-review` audits the fix.
 - `## Why`: the finding's `File:` and `Failure:`, with the report's path and
-  `S<n>`. `## What`: its `Fix:`. `## Acceptance` stays the template's
-  placeholder: it is `lead`'s to write.
+  `S<n>`, and the line "Push nothing, `TODO.md` included, that describes
+  another finding of this report until its fix is merged (`security-audit`,
+  Unfixed findings stay out of what you push)." `## What`: its `Fix:`.
+  `## Acceptance` stays the template's placeholder: it is `lead`'s to write.
 
 Write `Ticket: security-audits/NN` on each finding in the report, and
 `Ticket: none (nit)` on each `nit`.
+
+## Unfixed findings stay out of what you push
+
+The report and its tickets stay on this machine until the user publishes them
+(step 4). Anything pushed does not: a committed file (`TODO.md` above all), a
+commit message, a pull request's title or description, an issue or a comment can
+be read by anyone who can read the remote. Until a finding's fix is merged, none
+of those may describe it: not what is vulnerable, not where, not how to reach
+it. Two exceptions:
+
+- The fix's own pull request, its commits included, may say what it fixes:
+  its diff shows the hole to anyone who reads it, so naming it adds little.
+- Tickets ticket-sync publishes as issues with the user's answer in step 4.
+
+Any other pull request that an audit prompted, or that changes this skill, may
+say that an audit ran, and lists no finding. A finding met while working on
+something else, or deferred from a fix's review, goes to a ticket under
+`security-audits/issues/`, never to `TODO.md`, which other skills' "defer to
+TODO.md" would otherwise send it to; reference it by `security-audits/NN`. In a
+synced repo, ask step 4's question first and write the ticket only once the user
+has answered; if they decline, the finding stays in the review record or report
+that already holds it, or else with the user, and nowhere that is pushed.
+
+This binds every session that reads the report, not only this one. The one
+that fixes a ticket reads it through the ticket's `## Why`, which is why that
+section says so (step 4).
 
 ## 5 — Report to the user (the caller)
 
@@ -175,3 +204,5 @@ wrong. Then offer `open-tickets` to pick what to fix. A `pass` is reported as
   not checked; an advisory tool may have written them.
 - Every `blocking` and `should-fix` finding has a `Ticket:` line.
 - No ticket was written in a synced repo without the user's answer.
+- Nothing pushed in this session describes a finding whose fix is not merged,
+  outside the two exceptions in "Unfixed findings stay out of what you push".
