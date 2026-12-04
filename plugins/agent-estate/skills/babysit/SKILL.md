@@ -1,6 +1,6 @@
 ---
 name: babysit
-description: Watch an open PR — fix failing CI, handle the straightforward review comments, and drive it to a mergeable state. Claude Code analog of Cursor's built-in /babysit. Use after opening a PR when the user wants the agent to shepherd it without re-prompting.
+description: Watch an open PR — fix failing CI, handle the straightforward review comments, and drive it to a mergeable state, handing conflicts, failing checks and comments to `reconcile-prs`, `fix-ci` and `get-pr-comments`. Use after opening a PR when the user wants the agent to shepherd it without re-prompting. Distinct from Claude Code's built-in `/steward`, which does the same job but starts only when the user types it; an agent can start this one itself.
 ---
 
 # Babysit a PR

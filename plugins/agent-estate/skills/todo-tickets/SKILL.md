@@ -1,6 +1,6 @@
 ---
 name: todo-tickets
-description: Turn a repo's TODO.md into tickets — sorting each open entry into worth a ticket, unclear, not worth it, or stale, interviewing the user on the unclear ones, writing tickets in the repo's tracker for what was settled, and deleting what was dropped. Use when asked to ticket, triage or work down a TODO.md, to turn its open issues or planned features into tickets, or to find out which TODO.md entries are worth doing.
+description: Turn a repo's TODO.md into tickets — sorting each open entry into worth a ticket, unclear, not worth it, or stale, interviewing the user on the unclear ones, writing tickets in the repo's tracker for what was settled, and deleting what was dropped. Use when asked to ticket, triage or work down a TODO.md, to turn its open issues or planned features into tickets, or to find out which TODO.md entries are worth doing. Distinct from mattpocock-skills' `/triage`, which moves issues already in the tracker through its triage states.
 ---
 
 # TODO.md to tickets

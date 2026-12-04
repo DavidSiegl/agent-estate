@@ -9,6 +9,10 @@ The review passes answer *how* a branch is reviewed — `/code-review` and a
 spec-conformance pass. This answers *who* reviews it, *where the verdict
 lives*, and *what it takes to close a finding*.
 
+`/code-review`, here and in every file of this skill, is Claude Code's built-in
+review, which takes an effort level; `mattpocock-skills:code-review` is a
+different skill, used only in pi (`review.md`).
+
 ## Which role you are
 
 - **Given a record path alone**, you are the reviewer: read `review.md`, beside

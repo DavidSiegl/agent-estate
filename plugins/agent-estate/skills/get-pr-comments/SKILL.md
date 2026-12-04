@@ -1,6 +1,6 @@
 ---
 name: get-pr-comments
-description: Fetch and summarize review comments from the active pull request
+description: Fetch and summarize review comments from the active pull request. Use when asked what reviewers said on a pull request or what feedback is left to address, and from `babysit` when a pull request has review comments.
 ---
 
 # Get PR comments

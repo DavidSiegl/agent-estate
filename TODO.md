@@ -31,6 +31,13 @@
   (`docs/agents/README.md.jinja`, or a comment in each file) and the diff against it is checked when the plugin
   updates, or the files are rewritten as the estate's own and stop tracking upstream.
 
+- **This repo does not carry the setup its template gives other repos.** It keeps tickets and reviews under
+  `.scratch/` but has no `CLAUDE.md`, no `docs/agents/` and no copier answers file, so mattpocock-skills'
+  `/to-tickets` and `/triage`, which find the tracker through `docs/agents/issue-tracker.md`, fall back to GitHub
+  issues here, and `mattpocock-skills:code-review`'s Standards axis finds no documented standards. Closes when
+  `init-repo` has been run on this repo (the template rendering into the repo that holds it may need its own answers),
+  or a short `CLAUDE.md` names the tracker and the standards the skills here follow.
+
 - **`automate-me`'s `claude-project-dir.mjs` has no test.** Review 01 (add-skills), F12: "no test beside it, where
   the plugin's other scripts each have one (`hooks/readme-sync_test.py`, `hooks/review-gate_test.sh`);
   `projectDirName`/`projectDir` are exported for a test that is not there. The hash-and-prefix fallback (:43-44,

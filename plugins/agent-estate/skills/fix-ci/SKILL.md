@@ -1,6 +1,6 @@
 ---
 name: fix-ci
-description: Find failing PR checks, inspect logs or external check links, and apply focused fixes
+description: Find failing PR checks, inspect logs or external check links, and apply focused fixes. Use when a pull request's or branch's checks fail, when asked to fix CI or make the build green, and from `babysit` when a check fails.
 ---
 
 # Fix CI

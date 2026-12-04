@@ -98,5 +98,5 @@ branch merges.
 - `TODO.md` is reconciled and committed alongside the code, where one exists.
 - Any lane skill's own "Before finishing" list has been walked.
 - The diff has been through a review pass before it goes anywhere shared:
-  `/code-review` for correctness, and `cross-review` where the repo has a
+  Claude Code's built-in `/code-review` for correctness, and `cross-review` where the repo has a
   `.scratch/reviews/` directory — its push gate will ask for a record.
