@@ -85,6 +85,10 @@ jenkins_agent_label:
   help: Label of the Jenkins agents that may run code agents wrote
   default: untrusted
   when: "{{ ci == 'jenkins' }}"
+  # The label is rendered into a single-quoted Groovy string in the Jenkinsfile, which a ' or \ would break.
+  validator: >-
+    {% if ci == 'jenkins' and (not jenkins_agent_label or "'" in jenkins_agent_label
+    or '\\' in jenkins_agent_label) %}Give an agent label, without ' or \{% endif %}
 
 jenkins_status_login:
   type: str

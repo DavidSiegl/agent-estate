@@ -72,21 +72,27 @@ for combo in "${combos[@]}"; do
     done
 done
 
-# Each render leaves out one of them and gives every other answer it would ask for, so only
-# that answer's missing default can make it fail.
-unanswered=(
-    "jenkins_status_login|ci=jenkins gate=own release=false"
-    "jenkins_release_credential|ci=jenkins jenkins_status_login=ci[bot] gate=own release=true"
+# Renders that must fail: each leaves out an answer that has no default, or gives one an
+# answer its validator refuses, and gives every other answer it would ask for, so only that
+# one can make it fail.
+jenkins="ci=jenkins jenkins_status_login=ci[bot] gate=own release=false"
+refused=(
+    "without jenkins_status_login|ci=jenkins gate=own release=false"
+    "without jenkins_release_credential|ci=jenkins jenkins_status_login=ci[bot] gate=own release=true"
+    "jenkins_agent_label with '|$jenkins jenkins_agent_label=a'b"
+    "jenkins_agent_label with \\|$jenkins jenkins_agent_label=a\\b"
 )
-for case in "${unanswered[@]}"; do
-    question=${case%%|*}
-    echo "== ci=jenkins without $question (must fail)"
+n=0
+for case in "${refused[@]}"; do
+    name=${case%%|*}
+    n=$((n + 1))
+    echo "== ci=jenkins $name (must fail)"
     read -ra answers <<<"${case#*|}"
     args=()
     for answer in "${answers[@]}"; do args+=(-d "$answer"); done
     if uvx --quiet "$copier" copy --quiet --defaults --skip-tasks --vcs-ref HEAD -d repo=o/n \
-        "${args[@]}" "$root" "$tmp/without-$question" 2>/dev/null; then
-        failed+=("Jenkins render without $question")
+        "${args[@]}" "$root" "$tmp/refused-$n" 2>/dev/null; then
+        failed+=("Jenkins render $name")
     fi
 done
 
