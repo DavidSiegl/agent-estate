@@ -372,14 +372,16 @@ touch, goes under "Raised and not recorded" with one line each. Which passes to
 re-run is the reviewer's call, not the author of the fix's.
 
 **A round that only merges in a reviewed branch reviews the resolution.** When
-the new head is a merge whose first parent is the previous `Head:`
-(`git rev-parse <merge sha>^1`) and whose second parent is an ancestor of
-`origin/<default>` or the `Head:` of a passed record (`lead`'s batch branch),
-the reviewer and the auditor read only what the merge itself decided,
+the new head is a merge of exactly two parents (`<merge sha>^3` does not
+resolve), whose first parent is the last sha this reader read (the reviewer's
+previous `Head:`, the auditor's sha on the previous `Audit:` line) and whose
+second is an ancestor of `origin/<default>` or the `Head:` of a passed record
+(`lead`'s batch branch), the reader reads only what the merge itself decided,
 `git show --remerge-diff <merge sha>`, instead of the range, which would hold
-the other branch's already-reviewed changes. They check both parents first:
-when either fails, a commit nobody reviewed may sit behind the merge, and they
-read the range as in any other round. A clean merge shows nothing; they check
+the other branch's already-reviewed changes. Each reader checks all three
+first: when any fails, or the auditor's `Audit:` line names no sha yet, a
+commit this reader never read may sit behind the merge, and it reads its range
+as in any other round. A clean merge shows nothing; they check
 that and pass it. What the two sides break together without conflicting is
 for the tests and acceptance run at the new head to catch, not for reading.
 

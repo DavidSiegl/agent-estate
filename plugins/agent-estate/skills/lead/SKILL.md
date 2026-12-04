@@ -120,7 +120,8 @@ BWT=$(dirname "$MAIN")/$(basename "$MAIN")-$BATCH
 if [ -e "$BWT" ]; then
   git -C "$MAIN" worktree list --porcelain | awk -v p="worktree $BWT" \
     -v r="locked lead batch $BATCH" '$0==p {w=1; next} /^worktree / {w=0}
-    w && $0==r {ok=1} END {exit !ok}' || exit 1
+    w && $0==r {ok=1} END {exit !ok}' ||
+    { echo "$BWT is not this batch's worktree: rename the batch" >&2; exit 1; }
 else
   git -C "$MAIN" worktree add -q --lock --reason "lead batch $BATCH" \
     -b "$BATCH" "$BWT" origin/HEAD || exit 1
