@@ -108,7 +108,8 @@ SLUG = re.compile(r"[A-Za-z0-9._-]+")
 # (mattpocock-skills) writes; it counts the same, and is rewritten plain when
 # the sync sets the Status.
 STATUS_LINE = re.compile(r"^(?:\*\*Status:\*\*|Status:)[ \t]*(\S*).*$", re.M)
-# STATUS_LINE with its line break, so a removed line leaves no blank behind.
+# STATUS_LINE with its line break, so a removed line takes its break with it
+# (blank lines around it stay).
 STATUS_LINE_WITH_END = re.compile(STATUS_LINE.pattern + r"\n?", re.M)
 
 GH_ENV = {**os.environ, "GH_NO_UPDATE_NOTIFIER": "1", "GH_PROMPT_DISABLED": "1"}
