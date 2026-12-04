@@ -12,6 +12,9 @@ leaves `TODO.md` because the ticket carries it from then on, and a dropped one
 leaves because nothing is left to do. The user decides what is worth doing; you
 sort, ground and propose.
 
+mattpocock-skills' `/triage` is a different stage: it moves issues already in
+the tracker, filed by reporters, through its triage states.
+
 ## 1 — Find the tracker and the file
 
 Find the tracker as `open-tickets` step 1 does: `.scratch/` tickets (load
