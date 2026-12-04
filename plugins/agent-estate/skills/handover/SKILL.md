@@ -14,6 +14,10 @@ mechanics) injects it into the session after `/clear`, once. In pi the
 package's extension runs the same hooks, and pi's `/new` stands for `/clear`
 throughout.
 
+mattpocock-skills' `/handoff` writes a similar summary to `$TMPDIR` for another
+agent to be pointed at by hand; nothing reads it back. Use it to pass work to a
+different tool or machine, and this one to continue here after `/clear`.
+
 ## Steps
 
 When the hook's reminder triggers this, do not ask the user first: the
@@ -56,6 +60,10 @@ as step 4 says and do not stop, clear or notify again.
    - **Open**: questions waiting on the user, unexplained failures, and the
      exact error text.
    - **Read first**: the few files and skills the next context needs to load.
+
+   Leave out secrets — API keys, passwords, tokens — and name where they live
+   instead: the handover is a plain file the next context, and anyone who can
+   read it, sees whole.
 
    Add `$ARGUMENTS` as a note when given. Done when a reader with only this
    file could take the first step of **Next** correctly.

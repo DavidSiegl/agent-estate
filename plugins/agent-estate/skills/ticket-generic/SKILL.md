@@ -7,6 +7,11 @@ description: Pick up a ticket from `.scratch/<feature-slug>/issues/` and impleme
 
 Load `scratch-issue-tracker` first for the file layout and the `Status:` values.
 
+mattpocock-skills' `/implement` covers the same ground as a short checklist
+(`tdd`, typecheck, `code-review`, commit). Use this one for a `.scratch/`
+ticket: the claim, the `ready-for-human` guard, the scope rule and the record
+below are what it adds.
+
 ## 1 — Pick and claim
 
 Given a number or path, read that file, and the feature's `spec.md` beside

@@ -7,6 +7,10 @@ description: List a repo's open tickets, show them to the user grouped and ranke
 
 The user picks; you never start one they did not choose.
 
+mattpocock-skills' `/triage` is a different stage: it sorts incoming issues
+into triage states and writes agent briefs; this picks from tickets already
+triaged and hands each chosen one on.
+
 ## 1 — Find the tracker
 
 The repo is the argument (a path or `owner/name`), else the current repo. For a

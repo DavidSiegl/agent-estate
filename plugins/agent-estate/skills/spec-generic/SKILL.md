@@ -1,6 +1,6 @@
 ---
 name: spec-generic
-description: Turn a feature request into a grounded spec and numbered implementation tickets under `.scratch/<feature-slug>/`, in any repo — no assumptions about the language, the deploy path or the estate. Use when starting a feature or a refactor, when a request is still vague and needs interviewing before code is written, or when an agreed change needs splitting into tickets. Covers the interview, grounding requirements at file:line, deriving the lane and the verification from the repo itself, slicing tickets as tracer bullets, and honest triage. Does in one pass what mattpocock-skills' /grill-with-docs, /to-spec and /to-tickets do in three: prefer /grill-with-docs for an interview that also writes ADRs and the glossary, /to-spec to write down a conversation that has already decided everything, and /to-tickets to slice a spec that already exists.
+description: Turn a feature request into a grounded spec and numbered implementation tickets under `.scratch/<feature-slug>/`, in any repo — no assumptions about the language, the deploy path or the estate. Use when starting a feature or a refactor, when a request is still vague and needs interviewing before code is written, or when an agreed change needs splitting into tickets. Covers the interview, grounding requirements at file:line, deriving the lane and the verification from the repo itself, slicing tickets as tracer bullets, and honest triage.
 ---
 
 # Writing a spec in an unfamiliar repo
@@ -8,6 +8,11 @@ description: Turn a feature request into a grounded spec and numbered implementa
 The output is files, not a conversation: a spec and its tickets under
 `.scratch/<feature-slug>/`. Load `scratch-issue-tracker` for the layout and the
 `Status:` values before writing anything.
+
+This does in one pass what mattpocock-skills' `/grill-with-docs`, `/to-spec` and
+`/to-tickets` do in three. Prefer `/grill-with-docs` for an interview that also
+writes ADRs and the glossary, `/to-spec` to write down a conversation that has
+already decided everything, and `/to-tickets` to slice a spec that already exists.
 
 This runs in the main thread because it needs the user. Do not delegate the
 interview to a subagent — a subagent cannot ask a question, so it will guess, and

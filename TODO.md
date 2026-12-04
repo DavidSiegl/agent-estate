@@ -9,17 +9,12 @@
   those helpers' messages name what the caller calls the commit, if that costs less than the parameter it seems to
   need.
 
-- **Three skills do the job of a mattpocock-skills skill without saying how they differ.** `handover`, `/handoff` and
-  `/claude-handoff` all write a document for a fresh context to continue from (`handover` is hook-driven and read back
-  after `/clear`; `/handoff` writes to `$TMPDIR` for another agent; `/claude-handoff`, under pocock's `in-progress/`,
-  starts a background agent on it at once). `ticket-generic` and `/implement` both implement a ticket. `lead`
-  and `/implement-spec` both build a spec's tickets in parallel from one coordinating session (`lead` dispatches
-  headless implementer sessions and accepts each ticket itself; `/implement-spec` runs implementer subagents onto one
-  integration branch), and `/chief-of-staff`, also under `in-progress/`, coordinates subagents toward a long-running
-  goal. The pocock ones only run when typed, so they never compete for a trigger, but a user or agent picking between
-  them has nothing to go on. Closes for an estate skill when it is merged with its pocock counterparts, or when its
-  description names every pocock skill set beside it here and when to prefer each, as `deep-modules` and
-  `design-it-twice` do for `codebase-design`.
+- **Nothing sits between `cross-review` alone and `lead` for a few small tickets.** `lead` costs at least three
+  sessions a ticket and says a one-file fix does not earn it; for two to four small tickets that is heavy, and the
+  cheap alternative, mattpocock-skills' `/implement-spec`, runs subagents in one context (what `lead`'s separation
+  rules exist to avoid) and opens no `cross-review` record, so the push gate refuses its branch. Closes when `lead`
+  has a lighter mode (one implementer session taking a batch of small tickets, still reviewed and accepted per
+  ticket) or a decision, recorded here, that the gap is not worth filling.
 
 - **The template's `docs/agents/` is a fork with no record of what it forked.** All three of its seed-derived files
   started as `/setup-matt-pocock-skills`' seed files (1.3.1 is installed now): `domain.md` from `domain.md`,
