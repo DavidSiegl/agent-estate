@@ -171,8 +171,13 @@ be read by anyone who can read the remote. Until a finding's fix is merged, none
 of those may describe it: not what is vulnerable, not where, not how to reach
 it. Two exceptions:
 
-- The fix's own pull request, its commits included, may say what it fixes:
-  its diff shows the hole to anyone who reads it, so naming it adds little.
+- The fix's own pull request, its commits included, may describe the change
+  as what the code now does ("the record path must resolve under
+  `.scratch/reviews/`") and cite its ticket as `security-audits/NN`, but not
+  the attack: no "vulnerability", "exploit" or severity, and no way to reach
+  the hole. The diff shows a careful reader what changed; naming what it lets
+  an attacker do saves them the work of reading that out of it. The reviewer
+  and the auditor read the ticket and the report, which hold the rest.
 - Tickets ticket-sync publishes as issues with the user's answer in step 4.
 
 Any other pull request that an audit prompted, or that changes this skill, may
