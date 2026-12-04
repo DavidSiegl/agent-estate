@@ -124,6 +124,18 @@ class Branches(Scratch):
         self.assertIn("Would remove:\n  branch done", out)
         self.assertIn("done", self.branches())
 
+    def test_failed_fetch_reports_none_of_what_the_server_wrote(self):
+        # A server's words in git's stderr: the remote command's own stderr, dressed
+        # as a sideband `remote:` line and as git's `fatal:`, and an ERR packet.
+        pack = self.tmp / "upload-pack"
+        pack.write_text("#!/bin/sh\necho 'remote: sideband words' >&2\n"
+                        "echo 'fatal: stderr words' >&2\nprintf '0014ERR packet words'\nexit 1\n")
+        pack.chmod(stat.S_IRWXU)
+        self.git("config", "remote.origin.uploadpack", str(pack))
+        out = self.hook()
+        self.assertIn("git fetch origin failed (exit status", out)
+        self.assertNotIn("words", out)
+
     def test_no_origin_head_removes_nothing(self):
         # git 2.48+ fetch would otherwise set it again.
         self.git("config", "remote.origin.followRemoteHEAD", "never")
