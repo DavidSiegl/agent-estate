@@ -324,11 +324,12 @@ def clean(repo, dry_run=False):
     try:
         git(root, "fetch", "--quiet", "--prune", "--no-recurse-submodules", "origin", timeout=FETCH_TIMEOUT)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-        # Only git's own lines: `remote:` lines are the server's words, and this
-        # report goes into Claude's context.
-        detail = ("; ".join(l for l in e.stderr.splitlines() if l.startswith(("fatal:", "error:")))
-                  or f"exit {e.returncode}") if isinstance(e, subprocess.CalledProcessError) else "timed out"
-        report.problems.append(f"git fetch origin failed, judging on refs as last fetched: {detail}")
+        # Not git's stderr: this report goes into Claude's context, and the server
+        # can put its own words there (sideband, ERR packets, its command's stderr)
+        # under any prefix, git's `fatal:` included.
+        detail = f"exit status {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else "timed out"
+        report.problems.append(f"git fetch origin failed ({detail}), judging on refs as last fetched; "
+                               "`git fetch origin` shows why")
     try:
         default_ref = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip()
     except subprocess.CalledProcessError:
