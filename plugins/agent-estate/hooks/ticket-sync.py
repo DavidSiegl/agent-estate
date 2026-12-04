@@ -60,7 +60,13 @@ whose bodies only that user and the repo's collaborators can edit:
     the Status its labels or body give, `needs-triage` if neither does. An
     import never overwrites a file, and reports one in its way instead.
   - Only comments by the repo's owner, members and collaborators are pulled,
-    since anyone may comment on a public repo's issue.
+    since anyone may comment on a public repo's issue. For a repo an
+    organisation owns, members are every member of that organisation, whatever
+    their access to the repo: GitHub reports an org member with write access
+    as MEMBER, not COLLABORATOR, so narrowing it would drop them too.
+  - A triage label on the issue sets the ticket's Status (issue_status), so
+    anyone GitHub lets label it (the triage role and above) can mark a ticket
+    `ready-for-agent`.
 Only the last marker in a body counts, so a ticket may quote one.
 An open issue with a marker whose ticket file is missing gets the file back;
 a closed one does not, so a resolved ticket may be deleted locally.
@@ -92,7 +98,8 @@ TRIAGE = ("needs-triage", "needs-info", "ready-for-agent", "ready-for-human")
 CLOSING = {"resolved": "completed", "done": "completed", "wontfix": "not planned"}
 # stateReason values gh reports for each closing reason.
 STATE_REASONS = {"completed": {"COMPLETED", ""}, "not planned": {"NOT_PLANNED", "DUPLICATE"}}
-# Comment authors whose comments are pulled into tickets.
+# Comment authors whose comments are pulled into tickets (author_association
+# values; the module docstring says why MEMBER is in).
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 # The feature directory issues opened on GitHub are imported into.
 IMPORT_FEATURE = "github"
