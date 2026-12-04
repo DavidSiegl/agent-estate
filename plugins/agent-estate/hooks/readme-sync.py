@@ -11,9 +11,10 @@ Which commands are checked, and the range of commits judged, is
 pr_create.pull_request_range's rule. Renames count as a delete and an add.
 
 The README is the first file at the repo root named README, README.md and so
-on, as the pull request's head has it; a head without one is never checked. What it names are its inline code
-spans and relative link targets that look like paths (contain `/` or `.`, no
-spaces, not starting with `~`, `/` or `$`); a trailing `/` or `/*` is dropped.
+on, as the pull request's head has it; a head without one is never checked.
+What it names are its inline code spans and relative link targets that look
+like paths (contain `/` or `.`, no spaces, not starting with `~`, `/` or `$`);
+a trailing `/` or `/*` is dropped.
 A pull request is refused when the README is not among its changed files and
 one of them
   - is a named path, or ends in `/` + a named path (`hooks/hooks.json` names

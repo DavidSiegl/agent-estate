@@ -108,9 +108,11 @@ class ReadmeSync(unittest.TestCase):
         self.assertEqual(self.hook("gh pr create --head main --fill")[0], 0)
 
     def test_head_readme_read_at_that_branch(self):
-        self.commit("init/apply.py")
-        self.commit("README.md", README + "more\n")
+        # main's README names other.txt only after b forked, so b's README does not;
+        # judged from main's checkout, b's change to other.txt must still pass.
+        self.commit("other.txt")
         self.git("switch", "-q", "main")
+        self.commit("README.md", README + "- `other.txt`\n")
         self.assertEqual(self.hook("gh pr create --head b --fill")[0], 0)
 
     def test_head_unknown_passes(self):
