@@ -8,7 +8,8 @@
 # workflow in `workflows:` below, or nothing runs once it passes. Two runs for one commit can
 # also both reach the merge; the loser finds the pull request merged or updated and says so.
 # Commit statuses are not read: nothing here posts one. The merge loop is a copy of the
-# template's: change both together.
+# template's: change both together. They already differ in one place: `settled`, which
+# stops two runs for one commit from both merging, exists only in this copy.
 #
 # Held for a human: drafts, and pull requests labelled no-automerge, from forks, or into
 # another branch.
