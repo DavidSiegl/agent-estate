@@ -19,8 +19,9 @@
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 command -v actionlint >/dev/null || { echo "tests/lint-workflows: actionlint is not on PATH" >&2; exit 1; }
-# Pinned, so a new Copier release reaches CI only by a commit.
+# Pinned, so a new Copier or PyYAML release reaches CI only by a commit.
 copier=copier@9.19.1
+pyyaml=pyyaml==6.0.3
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
@@ -65,17 +66,25 @@ for combo in "${combos[@]}"; do
     fi
     actionlint "$dst"/.github/workflows/*.yml || failed+=("$combo")
     # Every job that checks out the repo runs its code, which could read a token the
-    # checkout left in .git/config. A step runs from its `- ` line to the next line indented
-    # no deeper; comments are skipped.
-    for wf in "$dst"/.github/workflows/*.yml; do
-        lines=$(awk '
-            /^[[:space:]]*#/ { next }
-            open && match($0, /^ *[^ ]/) && RLENGTH - 1 <= indent { if (!kept) print start; open = 0 }
-            /^ *- uses: actions\/checkout@/ { open = 1; kept = 0; start = NR; match($0, /^ */); indent = RLENGTH }
-            open && /^ *persist-credentials: false *$/ { kept = 1 }
-            END { if (open && !kept) print start }' "$wf" | paste -sd, -)
-        [ -z "$lines" ] || failed+=("$combo: ${wf##*/}:$lines checks out without persist-credentials: false")
-    done
+    # checkout left in .git/config. Parsed as YAML, so every spelling of the step is seen.
+    uv run --quiet --no-project --with "$pyyaml" python -I - "$dst"/.github/workflows/*.yml <<'PY' ||
+import sys, yaml
+bad = []
+for path in sys.argv[1:]:
+    with open(path) as f:
+        wf = yaml.safe_load(f)
+    for job_id, job in (wf.get("jobs") or {}).items():
+        for i, step in enumerate(job.get("steps") or []):
+            if not str(step.get("uses", "")).startswith("actions/checkout@"):
+                continue
+            # GitHub passes every with: input as a string, so false and 'false' are the same.
+            if str((step.get("with") or {}).get("persist-credentials")).lower() != "false":
+                bad.append(f"{path.rsplit('/', 1)[-1]}: job {job_id}, step {i + 1}")
+for b in bad:
+    print(f"{b} checks out without persist-credentials: false", file=sys.stderr)
+sys.exit(1 if bad else 0)
+PY
+        failed+=("$combo: a checkout without persist-credentials: false")
 done
 
 # Renders that must fail: each leaves out an answer that has no default, or gives one an
