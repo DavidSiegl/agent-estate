@@ -5,8 +5,8 @@ when an audit is due, dispositions and rounds.
 
 **As the auditor** (`/cross-review audit <record>`), read the record, its
 tickets and `git diff <Base>..<HEAD>` (in a later round whose previous `Audit:`
-line names a sha, the range `SKILL.md`'s Rounds gives), and nothing about why the change was
-made:
+line names a sha, the range `SKILL.md`'s Rounds gives), and nothing about why
+the change was made:
 
 1. Check `Base` resolves and note the `HEAD` you audit, as the reviewer does
    (`review.md` step 1).

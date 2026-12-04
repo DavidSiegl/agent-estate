@@ -145,21 +145,21 @@ both positions and let them call it. That is the case the record exists for.
 ## Rounds
 
 Fixing findings moves `HEAD`, and the gate compares against the sha that was
-reviewed. So a fix means another round: append `## Round N` to the record, launch
-a fresh reviewer on it the same way as Role 1 (`open.md`), and let it update
-`Head` and `Verdict`. A record whose audit is due gets a fresh auditor in every round
-too, which checks its own findings' dispositions, then audits the fix range,
-`<sha on the previous Audit: line>..<new HEAD sha>`, in place of the whole
-branch (when that line names no sha, no auditor has read the branch yet, and
-it reads `<Base>..<new HEAD sha>`), and writes `Audit:` for the new head.
+reviewed. So a fix means another round: append `## Round N` to the record,
+launch a fresh reviewer on it the same way as Role 1 (`open.md`), and let it
+update `Head` and `Verdict`. A record whose audit is due gets a fresh auditor in
+every round too, which checks its own findings' dispositions, then audits the
+fix range, `<sha on the previous Audit: line>..<new HEAD sha>`, in place of the
+whole branch (when that line names no sha, no auditor has read the branch yet,
+and it reads `<Base>..<new HEAD sha>`), and writes `Audit:` for the new head.
 
-**A later round reviews the fix, not the branch again.** The reviewer checks that
-each disposition holds at the new head, then reviews the diff since the last
-reviewed head (`<previous Head>..<new HEAD sha>`, the range form of
-`review.md` step 2), and records a new finding only at a severity the Stakes table allows for later
-rounds. Anything below that bar, or in code the fix did not
-touch, goes under "Raised and not recorded" with one line each. Which passes to
-re-run is the reviewer's call, not the author of the fix's.
+**A later round reviews the fix, not the branch again.** The reviewer checks
+that each disposition holds at the new head, then reviews the diff since the
+last reviewed head (`<previous Head>..<new HEAD sha>`, the range form of
+`review.md` step 2), and records a new finding only at a severity the Stakes
+table allows for later rounds. Anything below that bar, or in code the fix did
+not touch, goes under "Raised and not recorded" with one line each. Which passes
+to re-run is the reviewer's call, not the author of the fix's.
 
 **A round that only merges in a reviewed branch reviews the resolution.** When
 the new head is a merge of exactly two parents (`<merge sha>^3` does not

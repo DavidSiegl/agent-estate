@@ -43,8 +43,8 @@ and with the sandbox disabled: the nested CLI needs the API and its own
 `~/.claude` state. A review takes several minutes, longer at `high` stakes.
 
 When an audit is due (see `SKILL.md`, "Security audit"), launch the auditor
-alongside it, in a second background run of the same line with `audit` before the record path and
-its own log:
+alongside it, in a second background run of the same line with `audit` before
+the record path and its own log:
 
 ```bash
 cd "$ROOT" && claude -p "/cross-review audit $REVIEWS/NN-<slug>.md" \
@@ -107,10 +107,16 @@ round-2 failure still reads `findings`. Read `$LOG.err` too, say why to the
 user, and relaunch the same round after the reset.
 
 With `-p` the allowlist is a hard restriction (an unlisted tool is denied
-outright, no prompt), which is what makes the reviewer's read-only rule (`review.md`) structural:
-the reviewer can write its record and nothing else. It is a guard rail, not a
-sandbox, since `Bash` can still write a file. Swap the bare `Bash` for
-`"Bash(git *)"` when the diff is privileged enough to want that shut.
+outright, no prompt), which is what makes the reviewer's read-only rule
+(`review.md`) structural: the reviewer can write its record and nothing else. It
+is a guard rail, not a sandbox, since `Bash` can still write a file. Swap the
+bare `Bash` for `"Bash(git *)"` when the diff is privileged enough to want that
+shut.
+
+When the user asks to run the reviewer themselves, print the same line without
+`-p`, the output flags and the redirects, and stop. Interactively the allowlist
+is an auto-approval list instead, so an edit outside the record stops and asks
+the user, which is the same guard with a human in it.
 
 ### Should the reviewer run a different model?
 
@@ -120,8 +126,3 @@ the implementer then has to adjudicate. Default to the same model in a genuinely
 fresh context, and switch models when the diff is small and the blast radius is
 a production database — `--model sonnet` on the launch line above. Either way
 `Reviewer:` records which it was.
-
-When the user asks to run the reviewer themselves, print the same line without
-`-p`, the output flags and the redirects, and stop. Interactively the allowlist
-is an auto-approval list instead, so an edit outside the record stops and asks
-the user, which is the same guard with a human in it.

@@ -180,7 +180,8 @@ branch. The spec is the thing under test first.
 2. **Implement** via `ticket-generic`: claim, build, verify. Every `A<n>` gets a
    test where the lane has a test layer, and `## Comments` names which test
    covers which criterion, or says which has none and why.
-3. **Commit and open the review record**: `cross-review` Role 1 (`open.md`), facts only,
+3. **Commit and open the review record**: `cross-review` Role 1 (`open.md`),
+   facts only,
    with `Base:` the merge base with the ticket's `Batch:` branch
    (`git merge-base HEAD <batch>`) rather than the default branch, since the
    tickets folded onto it before this one passed their own records, and with
@@ -205,8 +206,8 @@ reviewer's: `is_error`, a usage limit, `$LOG.err`. Then read the ticket's
   finds, with `Base:` filled in: launch the
   reviewer, and the auditor when an audit is due (`cross-review`'s "Security
   audit" says when), with
-  `cross-review`'s Role 1 lines (`open.md`), `ROOT` being the worktree and `REVIEWS` the main
-  checkout's.
+  `cross-review`'s Role 1 lines (`open.md`), `ROOT` being the worktree and
+  `REVIEWS` the main checkout's.
 - **Neither** (the run stopped half way): resume it once with "continue the
   ticket"; a second such stop goes to the user with the log's last error.
 
