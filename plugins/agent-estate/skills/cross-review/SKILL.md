@@ -168,17 +168,21 @@ and it reads `<Base>..<new HEAD sha>`), and writes `Audit:` for the new head.
 **A later round reviews the fix, not the branch again.** The reviewer checks
 that each disposition holds at the new head, then reviews the diff since the
 last reviewed head (`<previous Head>..<new HEAD sha>`, the range form of
-`review.md` step 2; step 1 sets `Head:` back, so the previous Head is the HEAD
-the previous round's section names as reviewed), and records a new finding only
-at a severity the Stakes
+`review.md` step 2), and records a new finding only at a severity the Stakes
 table allows for later rounds. Anything below that bar, or in code the fix did
 not touch, goes under "Raised and not recorded" with one line each. Which passes
-to re-run is the reviewer's call, not the author of the fix's.
+to re-run is the reviewer's call, not the author of the fix's. Step 1 sets
+`Head:` back, so the previous Head is the sha on the last `verdict` line of
+`receipts/<record name>` that names one, since no session edits that file; on a
+record reviewed before receipts, where no line names one, the HEAD the previous
+round's section names as reviewed; and where both exist and differ, their
+`git merge-base`, so a section edited to name a later commit widens the range
+rather than narrowing it.
 
 **A round that only merges in a reviewed branch reviews the resolution.** When
 the new head is a merge of exactly two parents (`<merge sha>^3` does not
-resolve), whose first parent is the last sha this reader read (the HEAD the
-reviewer's previous round names as reviewed, the auditor's sha on the previous `Audit:` line) and whose
+resolve), whose first parent is the last sha this reader read (the reviewer's
+previous Head, as above; the auditor's sha on the previous `Audit:` line) and whose
 second is an ancestor of `origin/<default>` or the `Head:` of a passed record
 (`lead`'s batch branch), the reader reads only what the merge itself decided,
 `git show --remerge-diff <merge sha>`, instead of the range, which would hold

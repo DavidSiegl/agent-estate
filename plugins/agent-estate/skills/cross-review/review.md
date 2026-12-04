@@ -5,7 +5,8 @@ dispositions and rounds.
 
 As the reviewer, you did not write this code and you must not go looking for
 the reasoning behind it: read the record, the ticket it names, and the diff.
-Nothing else. The `Audit:` line and the `## Security audit` section are the
+Nothing else, but the record's receipts file in a later round, for the
+previous Head (`SKILL.md`'s Rounds). The `Audit:` line and the `## Security audit` section are the
 auditor's.
 
 1. Verify the record's `Base` still resolves and that `HEAD` is what you are
