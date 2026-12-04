@@ -31,8 +31,10 @@ from the Bash tool is a separate invocation with a fresh context, which is all
 the isolation needs; the user does not have to run it.
 
 ```bash
-LOG=<your scratchpad>/review-NN.jsonl
-cd "$ROOT" && claude -p "/cross-review $REVIEWS/NN-<slug>.md" \
+mkdir -p "$REVIEWS/logs"
+LOG=$REVIEWS/logs/NN-<slug>-rN.jsonl   # N: the round
+cd "$ROOT" && AGENT_ESTATE_ROLE=reviewer timeout -k 2m 45m \
+  claude -p "/cross-review $REVIEWS/NN-<slug>.md" \
   --output-format stream-json --verbose \
   --allowedTools Read Grep Glob Bash Skill Agent Task "Edit(/$REVIEWS/**)" \
   > "$LOG" 2> "$LOG.err"
@@ -47,7 +49,8 @@ alongside it, in a second background run of the same line with `audit` before
 the record path and its own log:
 
 ```bash
-cd "$ROOT" && claude -p "/cross-review audit $REVIEWS/NN-<slug>.md" \
+cd "$ROOT" && AGENT_ESTATE_ROLE=auditor timeout -k 2m 45m \
+  claude -p "/cross-review audit $REVIEWS/NN-<slug>.md" \
   --output-format stream-json --verbose \
   --allowedTools Read Grep Glob Bash Skill Agent Task "Edit(/$REVIEWS/**)" \
   > "$LOG.audit" 2> "$LOG.audit.err"
@@ -60,6 +63,18 @@ the reviewer's `Head:`.
 
 Details in that line, each of which fails loudly if you get it wrong:
 
+- **`AGENT_ESTATE_ROLE`.** It tells the `record-guard` hook which lines the
+  session owns. A reviewer launched without it cannot write `Head:` or
+  `Verdict:`, and if it did by other means, the gate would not count them,
+  since it leaves no receipt.
+- **`timeout -k 2m 45m`** (coreutils; `gtimeout` on macOS). A background run
+  that hangs never exits, and its exit is the only thing that wakes the
+  session waiting for it. Exit status 124 means it hit the limit: relaunch the
+  round once, and take a second timeout to the user. The limit is generous: a
+  `high`-stakes review takes about twenty minutes.
+- **The log under `$REVIEWS/logs/`**, not a session's scratchpad: a session
+  that picks the work up after a `/clear` or a crash finds it from the record's
+  name and the round.
 - **`cd "$ROOT"` and an absolute record path.** The reviewer's `git diff`
   resolves against the directory it starts in, which for a worktree is the
   worktree, not the checkout that holds the record.
@@ -99,12 +114,14 @@ jq -r 'select(.type=="result") | "\(.is_error) \(.api_error // "-") \(.result[0:
 grep -m1 '^Head:' "$REVIEWS/NN-<slug>.md"
 ```
 
-The run failed when `is_error` is `true`, or when `Head:` is not the sha you
-asked it to review. `subtype` reads `success` even then. A usage limit gives
+The run failed when it exited 124 (the timeout), when `is_error` is `true`, or
+when `Head:` is not the sha you asked it to review. `subtype` reads `success` even then. A usage limit gives
 `usage_limit_reached` and the reset time in the result text, after a few
 seconds and two turns. The record keeps the previous round's `Verdict`, so a
 round-2 failure still reads `findings`. Read `$LOG.err` too, say why to the
-user, and relaunch the same round after the reset.
+user, and relaunch the same round after the reset. Nothing else will wake you
+then, so wait in a background run that ends at the reset time,
+`sleep $(( <reset epoch> - $(date +%s) ))` with `run_in_background: true`.
 
 With `-p` the allowlist is a hard restriction (an unlisted tool is denied
 outright, no prompt), which is what makes the reviewer's read-only rule
@@ -114,7 +131,8 @@ bare `Bash` for `"Bash(git *)"` when the diff is privileged enough to want that
 shut.
 
 When the user asks to run the reviewer themselves, print the same line without
-`-p`, the output flags and the redirects, and stop. Interactively the allowlist
+`timeout`, `-p`, the output flags and the redirects, and stop; keep
+`AGENT_ESTATE_ROLE`. Interactively the allowlist
 is an auto-approval list instead, so an edit outside the record stops and asks
 the user, which is the same guard with a human in it.
 

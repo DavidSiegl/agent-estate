@@ -27,7 +27,9 @@ the change was made:
    as `S1`, `S2`, … in the findings' shape (severity, `file:line`, `Pass:
    security-audit`, `Disposition: open`), where `Failure:` names who the
    attacker is, what they control, and what they gain.
-4. Set `Audit:` to `findings`, `pass` or `blocked`, followed by the sha audited.
+4. Set `Audit:` to `findings`, `pass` or `blocked`, followed by the sha audited,
+   with the Edit or Write tool, as the reviewer writes its verdict
+   (`review.md` step 5).
    The rest of the record — `Head:`, `Verdict:`, `Passes:` and the `Round N`
    findings — is the reviewer's.
 

@@ -24,7 +24,12 @@ auditor's.
 4. Write the findings into the record, worst first, each with its severity,
    `file:line`, the concrete failure, and `Disposition: open`.
 5. Set `Head:` to the reviewed sha, `Reviewer:` to your model and the date, and
-   `Verdict:` to `findings`, `pass` or `blocked`.
+   `Verdict:` to `findings`, `pass` or `blocked`, with the Edit or Write tool:
+   the receipt the gate needs is left only by an edit through them, in a
+   session launched as `AGENT_ESTATE_ROLE=reviewer` (`SKILL.md`, "Why a
+   record"). If the hook refuses the edit for want of that role, it refuses
+   every verdict alike: stop and say in your reply that the launch line lacked
+   it.
 
 **Read-only.** Do not fix what you find, do not commit, do not touch `TODO.md`.
 A reviewer that starts editing has stopped being independent, and the implementer

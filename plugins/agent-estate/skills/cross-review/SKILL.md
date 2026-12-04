@@ -41,7 +41,13 @@ Three consequences shape everything below:
 - **The verdict outlives the conversation.** A review that exists only in a
   transcript is gone at the next `/clear`, and it was expensive to derive.
 - **The implementer never writes the `Head` or `Verdict` lines.** Those are the
-  reviewer's. Everything else in the record is the implementer's to maintain.
+  reviewer's, and `Audit:` past `requested` is the auditor's. Everything else in
+  the record is the implementer's to maintain. The plugin's `record-guard` hook
+  holds this: each launch line names its session's role in `AGENT_ESTATE_ROLE`,
+  the hook refuses an edit of a line by a session that does not own it, and when
+  the reviewer or the auditor writes its line, the hook leaves a receipt under
+  `.scratch/reviews/receipts/` that the gate checks (`hooks/record-guard.py`'s
+  docstring has the rules and their limit).
 
 ## The record
 
@@ -185,12 +191,18 @@ implementer fixes or defers them in one commit that touches comments, docs and
 commit touches nothing else and that each disposition holds, records nothing new,
 and sets `pass`. A commit that touches code makes it an ordinary round.
 
-**Rounds run until the record passes.** However many it takes, the implementing
-session adjudicates and launches the next round on its own, without asking the
-user, until a round leaves no `blocking` or `should-fix` finding open; a closing
-round then settles any nits. Each later round reads only the last fix, so its
-cost follows the size of that fix rather than the branch's; a fix can still
-open findings of its own, which the next round records.
+**Rounds run on their own up to the third.** The implementing session
+adjudicates and launches the next round without asking the user until a round
+leaves no `blocking` or `should-fix` finding open; a closing round then settles
+any nits. Each later round reads only the last fix, so its cost follows the
+size of that fix rather than the branch's; a fix can still open findings of its
+own, which the next round records. If the third round still leaves a `blocking`
+or `should-fix` finding open, stop: give the user each open finding with the
+reviewer's position and yours, and let them choose another round, a narrower
+change, or deferring the finding. Fixes that keep failing review usually mean
+the spec or the approach is wrong, and another unattended round will not show
+that. A closing round and a round that only merges in a reviewed branch do not
+count toward the three.
 
 ## The gate
 
@@ -206,7 +218,10 @@ it: the plugin's SessionStart hook `git-hooks-path.sh` sets `core.hooksPath` to
 `${CLAUDE_PLUGIN_ROOT}/hooks/git` for the commands Claude runs, and `passthrough` there runs the repo's own hooks, from wherever the
 repo's own `core.hooksPath` would have taken git. `--no-verify` would skip the
 gate, so `${CLAUDE_PLUGIN_ROOT}/hooks/no-verify-push.sh` refuses any command that pushes with
-it. The records are those of the main checkout and of the checkout the push runs
+it. A `Verdict: pass` or `Audit: pass` counts only with the matching receipt in
+`.scratch/reviews/receipts/`, so a record reviewed by a reviewer launched
+without `AGENT_ESTATE_ROLE=reviewer` (or before the plugin had receipts) needs
+one more reviewer run. The records are those of the main checkout and of the checkout the push runs
 in. The hook's docstring has the full rule; `${CLAUDE_PLUGIN_ROOT}/hooks/review-gate_test.sh`
 exercises it.
 

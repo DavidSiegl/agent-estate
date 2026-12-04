@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Tests for record-guard.py: run `python3 record-guard_test.py`. Each test
+feeds the hook a payload as Claude Code (or pi's extension) sends it, with
+AGENT_ESTATE_ROLE set as a launch line would, against a scratch directory
+holding .scratch/reviews/01-b.md and .scratch/f/issues/01-t.md."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+HOOK = HERE / "record-guard.py"
+RECORD = """# Review 01 — b
+
+Stakes: normal (x)
+Head: <not yet reviewed>
+Verdict: requested
+Audit: requested
+"""
+TICKET = "# 01 — t\n\nStatus: ready-for-agent\nDispatch: none\nAccepted: not yet\n"
+SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def gate():
+    """The review gate, git/pre-push, as a module."""
+    loader = importlib.machinery.SourceFileLoader("pre_push", str(HERE / "git" / "pre-push"))
+    spec = importlib.util.spec_from_loader("pre_push", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+class RecordGuard(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.record = self.root / ".scratch/reviews/01-b.md"
+        self.ticket = self.root / ".scratch/f/issues/01-t.md"
+        self.record.parent.mkdir(parents=True)
+        self.ticket.parent.mkdir(parents=True)
+        self.record.write_text(RECORD)
+        self.ticket.write_text(TICKET)
+
+    def hook(self, tool, data, role="", event="PreToolUse"):
+        """The hook's exit status and stderr for one tool call by a session of role."""
+        env = {k: v for k, v in os.environ.items() if k != "AGENT_ESTATE_ROLE"}
+        if role:
+            env["AGENT_ESTATE_ROLE"] = role
+        payload = {"hook_event_name": event, "tool_name": tool, "tool_input": data,
+                   "cwd": str(self.root), "session_id": "sid"}
+        r = subprocess.run([HOOK], input=json.dumps(payload), capture_output=True, text=True, env=env)
+        return r.returncode, r.stderr
+
+    def edit(self, old, new, role="", path=None):
+        return self.hook("Edit", {"file_path": str(path or self.record), "old_string": old, "new_string": new},
+                         role)[0]
+
+    def test_only_the_reviewer_writes_a_verdict(self):
+        self.assertEqual(self.edit("Verdict: requested", "Verdict: pass"), 2)
+        self.assertEqual(self.edit("Verdict: requested", "Verdict: pass", "implementer"), 2)
+        self.assertEqual(self.edit("Verdict: requested", "Verdict: pass", "auditor"), 2)
+        self.assertEqual(self.edit("Verdict: requested", "Verdict: pass", "reviewer"), 0)
+
+    def test_a_fragment_of_a_line_is_judged_by_the_whole_line(self):
+        self.assertEqual(self.edit("requested\nAudit", "pass\nAudit", "implementer"), 2)
+        self.assertEqual(self.edit("<not yet reviewed>", SHA), 2)
+
+    def test_only_the_auditor_writes_an_audit(self):
+        self.assertEqual(self.edit("Audit: requested", f"Audit: pass {SHA}", "reviewer"), 2)
+        self.assertEqual(self.edit("Audit: requested", f"Audit: pass {SHA}", "auditor"), 0)
+
+    def test_an_audit_line_is_never_removed_but_by_the_auditor(self):
+        self.assertEqual(self.edit("Audit: requested\n", "", "implementer"), 2)
+        self.assertEqual(self.edit("Audit: requested\n", ""), 2)
+
+    def test_anyone_opens_a_record_and_edits_its_other_lines(self):
+        self.record.unlink()
+        rc, _ = self.hook("Write", {"file_path": str(self.record), "content": RECORD}, "implementer")
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.edit("Stakes: normal (x)", "Stakes: high (x)", "implementer"), 0)
+        self.assertEqual(self.edit("Verdict: requested\nAudit: requested\n",
+                                   "Verdict: requested\nAudit: requested\n\n## Round 2\n"), 0)
+
+    def test_writing_a_reviewed_record_whole_is_refused(self):
+        content = RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit")
+        rc, err = self.hook("Write", {"file_path": str(self.record), "content": content}, "implementer")
+        self.assertEqual(rc, 2)
+        self.assertIn("reviewer's", err)
+
+    def test_pi_edits_are_read_in_their_own_fields(self):
+        data = {"file_path": str(self.record), "oldText": "Verdict: requested", "newText": "Verdict: pass"}
+        self.assertEqual(self.hook("Edit", data)[0], 2)
+        data = {"file_path": str(self.record), "edits": [{"oldText": "Verdict: requested", "newText": "Verdict: pass"}]}
+        self.assertEqual(self.hook("Edit", data)[0], 2)
+
+    def test_only_the_lead_writes_accepted_and_dispatch(self):
+        for role in ("implementer", "reviewer", "auditor"):
+            self.assertEqual(self.edit("Accepted: not yet", "Accepted: yes", role, self.ticket), 2, role)
+            self.assertEqual(self.edit("Dispatch: none", "Dispatch: b w s", role, self.ticket), 2, role)
+        self.assertEqual(self.edit("Accepted: not yet", f"Accepted: yes ({SHA}, 2026-01-01)", "", self.ticket), 0)
+        self.assertEqual(self.edit("Status: ready-for-agent", "Status: needs-info", "implementer", self.ticket), 0)
+
+    def test_receipts_are_nobodys_to_edit(self):
+        path = self.record.parent / "receipts" / "01-b.md"
+        for role in ("", "reviewer", "auditor"):
+            rc, _ = self.hook("Write", {"file_path": str(path), "content": f"verdict pass {SHA} s t\n"}, role)
+            self.assertEqual(rc, 2, role)
+
+    def test_bash_that_writes_an_owned_line(self):
+        refused = [
+            "sed -i 's/^Verdict: findings/Verdict: pass/' .scratch/reviews/01-b.md",
+            "printf 'Head: %s\\n' x >> rec.md",
+            "python3 -c 'open(\"r\").write(\"Verdict: pass\")'",
+            f"echo 'verdict pass {SHA}' >> .scratch/reviews/receipts/01-b.md",
+        ]
+        for cmd in refused:
+            self.assertEqual(self.hook("Bash", {"command": cmd}, "reviewer")[0], 2, cmd)
+        allowed = [
+            "grep -m1 '^Head:' .scratch/reviews/01-b.md",
+            "grep -q '^Verdict: pass' r.md 2>/dev/null && echo ok",
+            "git push -u origin b 2>&1",
+            "claude -p '/cross-review r.md' --output-format stream-json > \"$LOG\" 2> \"$LOG.err\"",
+            "git commit -m 'Head: moves -> the fix'",
+        ]
+        for cmd in allowed:
+            self.assertEqual(self.hook("Bash", {"command": cmd}, "implementer")[0], 0, cmd)
+
+    def test_accepted_by_bash_is_the_leads_alone(self):
+        cmd = "sed -i 's/^Accepted: not yet/Accepted: yes/' t.md"
+        self.assertEqual(self.hook("Bash", {"command": cmd}, "implementer")[0], 2)
+        self.assertEqual(self.hook("Bash", {"command": cmd})[0], 0)
+
+    def test_the_reviewer_leaves_a_receipt_the_gate_reads(self):
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
+        post = {"file_path": str(self.record), "old_string": "x", "new_string": "y"}
+        for _ in range(2):  # a second write that changes nothing adds no line
+            self.assertEqual(self.hook("Edit", post, "reviewer", "PostToolUse")[0], 0)
+        receipts = self.record.parent / "receipts" / "01-b.md"
+        self.assertEqual(len(receipts.read_text().splitlines()), 1)
+        self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA)})
+        self.record.write_text(self.record.read_text().replace("Audit: requested", f"Audit: pass {SHA}"))
+        self.assertEqual(self.hook("Edit", post, "auditor", "PostToolUse")[0], 0)
+        self.assertEqual(gate().receipts(str(receipts)), {"verdict": ("pass", SHA), "audit": ("pass", SHA)})
+
+    def test_no_receipt_from_anyone_else(self):
+        post = {"file_path": str(self.record), "old_string": "x", "new_string": "y"}
+        for role in ("", "implementer"):
+            self.assertEqual(self.hook("Edit", post, role, "PostToolUse")[0], 0)
+        self.assertFalse((self.record.parent / "receipts").exists())
+
+    def test_files_outside_scratch_pass(self):
+        other = self.root / "notes.md"
+        other.write_text("Verdict: requested\n")
+        self.assertEqual(self.edit("Verdict: requested", "Verdict: pass", "", other), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -28,8 +28,8 @@ commit there, and make no other branch. The spec is the thing under test first.
    launches the reviewer and the auditor; you do not, and you do not push.
 
 Never touch `spec.md`, `Dispatch:`, `Accepted:`, `Head:`, `Verdict:`, or
-`Audit:` past `requested`. If the spec is wrong, that is a challenge, not an
-edit.
+`Audit:` past `requested`; the launch line and the `record-guard` hook refuse
+it anyway. If the spec is wrong, that is a challenge, not an edit.
 
 ## I2 — adjudicate (the implementer, resumed)
 

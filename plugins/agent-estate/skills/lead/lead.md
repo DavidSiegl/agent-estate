@@ -55,8 +55,10 @@ SID=$(cat /proc/sys/kernel/random/uuid) || exit 1
 Write `Dispatch: $BR $WT $SID` into the ticket, then launch:
 
 ```bash
-LOG=<your scratchpad>/impl-NN.jsonl
-cd "$WT" && claude -p "/lead implement $TICKET" --session-id "$SID" \
+mkdir -p "$MAIN/.scratch/<feature-slug>/logs" || exit 1
+LOG=$MAIN/.scratch/<feature-slug>/logs/NN.jsonl
+cd "$WT" && AGENT_ESTATE_ROLE=implementer timeout -k 2m 120m \
+  claude -p "/lead implement $TICKET" --session-id "$SID" \
   --output-format stream-json --verbose \
   --disallowedTools "Edit(/$MAIN/.scratch/**/spec.md)" \
   --allowedTools Read Grep Glob Bash Edit Write Skill Agent Task \
@@ -67,7 +69,11 @@ Each with `run_in_background: true` and the sandbox disabled, for the reasons
 `cross-review`'s `open.md` gives for the reviewer's launch, whose launch-line
 notes also explain the absolute `Edit(/…)` rule, `Agent` and `Task` both, and
 `--allowedTools` going last. The ticket lives in the main checkout because
-`.scratch/` is gitignored and a new worktree has none.
+`.scratch/` is gitignored and a new worktree has none. `AGENT_ESTATE_ROLE` and
+`timeout` are there for the reasons `open.md` gives for the reviewer's; an
+implementer's limit is longer because it builds and tests. The log sits beside
+the ticket, so a lead after a `/clear` or a crash finds every run's log from
+the ticket's number alone.
 
 A batch's branch is made at its first dispatch, checked out in a worktree of
 its own where L6 folds tickets onto it. The lock keeps `trunk-based`'s cleanup
@@ -86,8 +92,8 @@ applies to every push.
 ## L3 — when an implementer exits
 
 First ask the log whether the run worked, as `cross-review`'s `open.md` says
-for the reviewer's: `is_error`, a usage limit, `$LOG.err`. Then read the
-ticket's `Status:`.
+for the reviewer's: exit status 124 (the timeout), `is_error`, a usage limit,
+`$LOG.err`. Then read the ticket's `Status:`.
 
 - **`needs-info`.** If the spec answers it, amend the ticket (a round,
   `SKILL.md`'s Rounds) and resume the implementer. If only the user can, ask
@@ -98,14 +104,16 @@ ticket's `Status:`.
   audit" says when), with
   `cross-review`'s Role 1 lines (`open.md`), `ROOT` being the worktree and
   `REVIEWS` the main checkout's.
-- **Neither** (the run stopped half way): resume it once with "continue the
-  ticket"; a second such stop goes to the user with the log's last error.
+- **Neither** (the run stopped half way, or timed out): resume it once with
+  "continue the ticket"; its commits and its worktree are where it left them.
+  A second such stop goes to the user with the log's last error.
 
 Resuming is always from the worktree, the directory the session was started in,
 with the same flags:
 
 ```bash
-cd "$WT" && claude -p --resume "$SID" "<prompt>" \
+cd "$WT" && AGENT_ESTATE_ROLE=implementer timeout -k 2m 120m \
+  claude -p --resume "$SID" "<prompt>" \
   --output-format stream-json --verbose \
   --disallowedTools "Edit(/$MAIN/.scratch/**/spec.md)" \
   --allowedTools Read Grep Glob Bash Edit Write Skill Agent Task \
@@ -127,7 +135,9 @@ that holds:
 - **`Verdict: pass`, and `Audit: pass` for the same sha where an audit is due**:
   go to L6.
 
-Rounds run until the record passes, as `cross-review` says; none goes to the user.
+Rounds run as `cross-review`'s Rounds says: on their own up to the third,
+then to the user with the findings still open. The other tickets keep running
+meanwhile.
 
 ## L5 — rule on scope
 
@@ -174,7 +184,10 @@ checks; passing them is not evidence that a criterion holds.
   was observed under `## Comments`, `Status: ready-for-agent`, and resume the
   implementer with the ticket path. A criterion that fails after a passing
   review means one of them was misread, so it re-challenges before fixing.
-  Acceptance failures stay off the record.
+  Acceptance failures stay off the record. A ticket's second failed acceptance
+  goes to the user instead, with both observations: twice is a criterion or a
+  spec line the two of you read differently, which another unattended round
+  does not settle.
 
 Once every ticket whose `Batch:` names that batch is folded, ship it:
 
@@ -210,8 +223,21 @@ once its pull request opens: `<batch>: PR #61`.
 
 A usage limit stops dispatch: launch nothing until the reset time the log
 gives, and tell the user that time. Runs already going finish on their own.
+Wait for the reset in a background run that ends then (`open.md`, the usage
+limit), since no run's exit will wake you.
+
+Every run you start has a timeout, so each one wakes you in the end. Keep it
+so: whenever nothing is running, either the frontier is empty and every
+ticket accepted, a question is with the user, or a background wait is
+running. Never end a turn waiting on nothing.
+
+On the user's stop, launch nothing more and stop every run still going (the
+background task, or `pkill -f "$SID"` for one started before a `/clear`). Each
+keeps its commits and its worktree; when the user lets you go on, resume each
+from L3's "Neither".
 
 After a `/clear`, the state is on disk: each ticket's `Status:`, `Batch:`,
 `Dispatch:` and `Accepted:`, whether its accepted sha is on its batch branch
-or that batch's pull request merged, and the records they name. Rebuild the board from those, and check `ps` for
+or that batch's pull request merged, the records they name, and the logs
+under `.scratch/<feature-slug>/logs/` and `.scratch/reviews/logs/`. Rebuild the board from those, and check `ps` for
 implementer, reviewer and auditor runs still going before relaunching any.
