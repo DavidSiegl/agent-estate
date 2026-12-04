@@ -30,7 +30,8 @@ What a ticket is on GitHub:
           already pulled. A file whose slug differs from its issue's is an
           error, not a sync: the same number was taken on two machines, or the
           file was renamed.
-  label   the `Status:` value when it is one of TRIAGE; other triage labels are
+  label   the `Status:` value (also read from a bold `**Status:**` line) when
+          it is one of TRIAGE; other triage labels are
           removed, other labels are left alone. Missing labels are created.
   state   closed as completed for `resolved` and `done`, as not planned for
           `wontfix`, open for anything else. A ticket that is already closed
@@ -103,7 +104,10 @@ MARKER = re.compile(r"<!-- scratch-ticket: ((?!\.)[A-Za-z0-9._-]+/[0-9]+)(?:-([A
                     r"(?: base=(\S+))?(?: comments-to=(\S+))? -->")
 TICKET_PATH = re.compile(r"\.scratch/((?!\.)[A-Za-z0-9._-]+)/issues/([0-9]+)-([^/]*)\.md")
 SLUG = re.compile(r"[A-Za-z0-9._-]+")
-STATUS_LINE = re.compile(r"^Status:[ \t]*(\S*).*$", re.M)
+# A ticket's Status line. `**Status:**` is the form /to-tickets
+# (mattpocock-skills) writes; it counts the same, and is rewritten plain when
+# the sync sets the Status.
+STATUS_LINE = re.compile(r"^(?:\*\*Status:\*\*|Status:)[ \t]*(\S*).*$", re.M)
 
 GH_ENV = {**os.environ, "GH_NO_UPDATE_NOTIFIER": "1", "GH_PROMPT_DISABLED": "1"}
 
