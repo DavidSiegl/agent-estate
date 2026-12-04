@@ -8,7 +8,7 @@
 # workflow in `workflows:` below, or nothing runs once it passes. Two runs for one commit can
 # also both reach the merge; the loser finds the pull request merged or updated and says so.
 # Commit statuses are not read: nothing here posts one. The merge loop is a copy of the
-# template's (TODO.md).
+# template's: change both together.
 #
 # Held for a human: drafts, and pull requests labelled no-automerge, from forks, or into
 # another branch.

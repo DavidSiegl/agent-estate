@@ -15,5 +15,5 @@ wait
 
 Resume with the same `--session-id`. Check each log as `cross-review`'s `pi.md`
 says, since `pi -p` exits 0 even when the run failed. pi has no per-path deny,
-so the implementer leaving `spec.md` alone rests on this skill's instruction
-(`TODO.md` tracks it).
+so the implementer leaving `spec.md` alone rests on this skill's instruction,
+as it would against `bash` anyway.

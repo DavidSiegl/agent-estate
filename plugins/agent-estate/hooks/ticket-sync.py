@@ -54,7 +54,9 @@ they also show up in the issue body after the push.
 Agents act on tickets, so the sync works only on issues the gh user opened,
 whose bodies only that user and the repo's collaborators can edit:
   - Issues opened by anyone else are ignored: not imported, not synced. Their
-    authors could rewrite them at any time. (See TODO.md for a safe import.)
+    authors could rewrite them at any time. Should they come to matter, a safe
+    import is a one-way snapshot a maintainer triggers with a label, never
+    pulling the author's later edits.
   - An open issue the gh user opened on GitHub without a marker becomes a
     ticket under `.scratch/github/issues/` numbered with its issue number, at
     the Status its labels or body give, `needs-triage` if neither does. An
