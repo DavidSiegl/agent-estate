@@ -17,6 +17,8 @@
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 command -v actionlint >/dev/null || { echo "tests/lint-workflows: actionlint is not on PATH" >&2; exit 1; }
+# Pinned, so a new Copier release reaches CI only by a commit.
+copier=copier@9.19.1
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
@@ -54,7 +56,7 @@ for combo in "${combos[@]}"; do
     read -ra answers <<<"$combo"
     args=()
     for answer in "${answers[@]}"; do args+=(-d "$answer"); done
-    if ! uvx --quiet copier copy --quiet --defaults --skip-tasks --vcs-ref HEAD \
+    if ! uvx --quiet "$copier" copy --quiet --defaults --skip-tasks --vcs-ref HEAD \
         -d repo=o/n -d python_package=pkg "${args[@]}" "$root" "$dst"; then
         failed+=("$combo (render)")
         continue
@@ -82,7 +84,7 @@ for case in "${unanswered[@]}"; do
     read -ra answers <<<"${case#*|}"
     args=()
     for answer in "${answers[@]}"; do args+=(-d "$answer"); done
-    if uvx --quiet copier copy --quiet --defaults --skip-tasks --vcs-ref HEAD -d repo=o/n \
+    if uvx --quiet "$copier" copy --quiet --defaults --skip-tasks --vcs-ref HEAD -d repo=o/n \
         "${args[@]}" "$root" "$tmp/without-$question" 2>/dev/null; then
         failed+=("Jenkins render without $question")
     fi
