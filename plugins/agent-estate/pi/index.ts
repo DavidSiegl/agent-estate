@@ -25,10 +25,12 @@
  * `${CLAUDE_PLUGIN_ROOT}/hooks/...` commands run as written, and CLAUDE_PID set
  * to this pi process, which context-handover.sh keys a handover on.
  */
+import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { createBashToolDefinition, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type HookInput, type HookOutcome, loadHooks } from "./claude-hooks.ts";
 
@@ -49,6 +51,10 @@ export default async function (pi: ExtensionAPI) {
 	const preToolContext = new Map<string, string[]>();
 	// True once the user was told the context size cannot be written.
 	let tokenFileFailed = false;
+	// The directory the token file goes in, as context-handover.sh's `runtime`
+	// gives it; rejected when the hook refuses the directory. Asked once per
+	// instance, since the environment that decides it does not change.
+	let runtimeDir: Promise<string> | undefined;
 
 	const bash = createBashToolDefinition(process.cwd());
 	pi.registerTool({
@@ -94,13 +100,21 @@ export default async function (pi: ExtensionAPI) {
 	async function publishContextTokens(ctx: ExtensionContext): Promise<void> {
 		const tokens = ctx.getContextUsage()?.tokens;
 		if (tokens == null) return;
-		const file = `${process.env.XDG_RUNTIME_DIR || "/tmp"}/claude-context-tokens-${ctx.sessionManager.getSessionId()}`;
+		const name = `claude-context-tokens-${ctx.sessionManager.getSessionId()}`;
+		let problem = "";
 		try {
+			runtimeDir ??= promisify(execFile)(join(pluginRoot, "hooks", "context-handover.sh"), ["runtime"]).then(
+				(r) => r.stdout.trim(),
+				// The hook says why it refused the directory on stderr.
+				(e) => Promise.reject(new Error(String(e.stderr || e.message).trim())),
+			);
+			const file = join(await runtimeDir, name);
+			problem = `writing ${file}: `;
 			await writeFile(file, `${tokens}\n`);
 		} catch (e) {
 			if (tokenFileFailed || !ctx.hasUI) return;
 			tokenFileFailed = true;
-			ctx.ui.notify(`agent-estate: writing ${file}: ${(e as Error).message}; no handover reminders this session`, "warning");
+			ctx.ui.notify(`agent-estate: ${problem}${(e as Error).message}; no handover reminders this session`, "warning");
 		}
 	}
 
