@@ -42,8 +42,9 @@ uvx copier update --trust -d tracker=github   # change an answer
 ```
 
 `copier update` renders from the template `_src_path` in `.copier-answers.yml` names, and `--trust` runs that
-template's tasks on your machine: check that it is still `gh:DavidSiegl/agent-estate` (or your own checkout of it)
-before you trust it, since any merged change can rewrite it.
+template's tasks on your machine: check that it is still `gh:DavidSiegl/agent-estate` (or your own checkout of it,
+outside the repo) before you trust it, since any merged change can rewrite it, or add a template to the repo for it
+to name.
 
 `copier update` moves to the newest `vX.Y.Z` tag, not to `main`, so template work merged since the last release
 reaches no repo until it is tagged (see "Changing the template"). `--vcs-ref=<sha or tag>` picks another commit;
@@ -133,8 +134,7 @@ which file, which paths are exempt, and how versions compare.
 On GitHub Actions, the Gate workflow's `package` and `publish` jobs release on each push to `main` that passes the
 gate, with the workflow's own token, so they need no secret; a merge auto-merge makes with `AUTOMERGE_TOKEN` triggers
 them. `package` runs `scripts/package` with a token that can only read, and only `publish`, which runs no build code,
-can write. On Jenkins,
-the job needs:
+can write. On Jenkins, the job needs:
 
 - a **string credential** named by `jenkins_release_credential` (no default), holding a GitHub token that may
   create releases on the repo (Contents: read and write). It is bound on the same agent that builds the agents' pull

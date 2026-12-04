@@ -9,8 +9,8 @@
 # time in push order, the gate judging everything since the last run on main that passed,
 # and only once it passes do the package and publish jobs release a version that has no
 # release yet (scripts/release says what and when). So a push that failed the gate is judged
-# again with the next, and never released unjudged. On a pull request, the gate job also checks the
-# version raise and runs the repo's scripts/package (steps Version and Package).
+# again with the next, and never released unjudged. On a pull request, the gate job also
+# checks the version raise and runs the repo's scripts/package (steps Version and Package).
 {%- endif %}
 name: Gate
 
@@ -231,11 +231,15 @@ jobs:
       - name: Package
         if: steps.due.outputs.due == 'true' && hashFiles('scripts/package') != ''
         run: scripts/package
+      # Dotfiles included, so publish attaches what scripts/package left as it would have in
+      # this tree; a subdirectory still reaches publish, which refuses it, but an empty one
+      # does not (artifacts hold no empty directories).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.due.outputs.due == 'true' && hashFiles('scripts/package') != ''
         with:
           name: release
           path: dist/release/
+          include-hidden-files: true
           if-no-files-found: error
 
   publish:
