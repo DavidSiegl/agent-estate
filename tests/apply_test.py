@@ -81,5 +81,17 @@ class AgentsPointer(unittest.TestCase):
         self.assertNotIn(self.POINTER, (self.root / "CLAUDE.md").read_text(encoding="utf-8"))
 
 
+class GateOutputs(unittest.TestCase):
+    def test_own_gate_ignores_its_report_and_the_test_reports_its_starter_asks_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], env=ENV, check=True)
+            r = subprocess.run([sys.executable, APPLY, *ANSWERS, "--gate=own", "--operation=copy"], cwd=tmp,
+                               env=ENV, capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            ignored = (Path(tmp) / ".gitignore").read_text(encoding="utf-8").splitlines()
+        self.assertIn("quality.md", ignored)
+        self.assertIn("test-results*.xml", ignored)
+
+
 if __name__ == "__main__":
     unittest.main()
