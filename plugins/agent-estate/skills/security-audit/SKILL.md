@@ -153,11 +153,28 @@ reads the report's threat model and finding in its place.
   host or a setting outside the repo.
 - `Security audit: yes`, so `cross-review` audits the fix.
 - `## Why`: the finding's `File:` and `Failure:`, with the report's path and
-  `S<n>`. `## What`: its `Fix:`. `## Acceptance` stays the template's
+  `S<n>`, and the line "Push nothing that describes another finding of this
+  report until its fix is merged (`security-audit`, Unfixed findings stay out
+  of what you push)." `## What`: its `Fix:`. `## Acceptance` stays the template's
   placeholder: it is `lead`'s to write.
 
 Write `Ticket: security-audits/NN` on each finding in the report, and
 `Ticket: none (nit)` on each `nit`.
+
+## Unfixed findings stay out of what you push
+
+The report and its tickets stay on this machine until the user publishes them
+(step 4). A commit message, a pull request's title or description, an issue or a
+comment does not: anyone who can read the remote can read it once it is pushed.
+Until a finding's fix is merged, none of those may describe it: not what is
+vulnerable, not where, not how to reach it. A pull request that brings the audit
+or the skill itself says that an audit ran and names the report's path, but
+lists no finding. The pull request that fixes a finding may say what it fixes,
+since the fix ships with it, and names only that one.
+
+This binds every session that reads the report, not only this one. The one
+that fixes a ticket reads it through the ticket's `## Why`, which is why that
+section says so (step 4).
 
 ## 5 — Report to the user (the caller)
 
@@ -175,3 +192,4 @@ wrong. Then offer `open-tickets` to pick what to fix. A `pass` is reported as
   not checked; an advisory tool may have written them.
 - Every `blocking` and `should-fix` finding has a `Ticket:` line.
 - No ticket was written in a synced repo without the user's answer.
+- Nothing pushed in this session describes a finding whose fix is not merged.
