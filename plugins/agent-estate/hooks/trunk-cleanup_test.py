@@ -125,8 +125,8 @@ class Branches(Scratch):
         self.assertIn("done", self.branches())
 
     def test_failed_fetch_reports_none_of_what_the_server_wrote(self):
-        # Each way a server's words reach git's stderr: sideband, an ERR packet, and
-        # unprefixed stderr from the remote command, here dressed as git's own.
+        # A server's words in git's stderr: the remote command's own stderr, dressed
+        # as a sideband `remote:` line and as git's `fatal:`, and an ERR packet.
         pack = self.tmp / "upload-pack"
         pack.write_text("#!/bin/sh\necho 'remote: sideband words' >&2\n"
                         "echo 'fatal: stderr words' >&2\nprintf '0014ERR packet words'\nexit 1\n")
