@@ -13,7 +13,8 @@
 #                                process belongs. For the skill, from Bash.
 #   context-handover.sh runtime  Prints the directory the token file belongs in
 #                                (runtime_dir below), creating it if need be;
-#                                exits 1 when it is refused. For pi/index.ts.
+#                                exits 1, saying why, when it is refused. For
+#                                pi/index.ts.
 #   context-handover.sh clear    For the skill, from Bash, once the handover is
 #                                written. Inside herdr, starts a detached job
 #                                that waits for the turn to end, sends /clear
@@ -31,8 +32,8 @@
 # statusline-command.sh writes the input tokens of the last API response (cache
 # reads and writes included, output excluded) to
 # <runtime>/claude-context-tokens-<session_id>, and `nudge` reads it. <runtime>
-# is $XDG_RUNTIME_DIR, else a private ${TMPDIR:-/tmp}/claude-<uid>, never the
-# shared temp directory itself (runtime_dir below has the rule).
+# is $XDG_RUNTIME_DIR, else a private ${TMPDIR:-/tmp}/claude-runtime-<uid>,
+# never the shared temp directory itself (runtime_dir below has the rule).
 # Without a status line render (claude -p) that file never appears and nothing
 # fires.
 #
@@ -59,26 +60,33 @@ step=50000
 store=${XDG_STATE_HOME:-$HOME/.local/state}/claude-handover
 
 # runtime_dir prints the directory the token file and the nudge mark live in:
-# $XDG_RUNTIME_DIR, else ${TMPDIR:-/tmp}/claude-<uid>, which it creates mode
-# 0700. Fails when that directory is a symlink, not the user's own, or open to
-# anyone else: in a shared temp directory another local user could create it
-# first, then plant the files, or symlinks where they will be written. The
-# status line, and pi/index.ts in pi, write the token file by the same rule.
+# $XDG_RUNTIME_DIR, else ${TMPDIR:-/tmp}/claude-runtime-<uid>, which it creates
+# mode 0700. Fails, with the reason on stderr, when that directory is a symlink,
+# not the user's own, or open to anyone else: in a shared temp directory another
+# local user could create it first, then plant the files, or symlinks where they
+# will be written. Its name is its own, not Claude Code's /tmp/claude-<uid>,
+# whose mode is Claude Code's to change. The status line, and pi/index.ts in pi,
+# write the token file by the same rule.
 runtime_dir() {
     if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
         printf '%s\n' "$XDG_RUNTIME_DIR"
         return 0
     fi
-    local dir
-    dir=${TMPDIR:-/tmp}
-    dir=${dir%/}/claude-$(id -u) || return 1
-    # Exists already, or cannot be made: the checks below decide.
-    mkdir -m 700 "$dir" 2>/dev/null
-    [ -d "$dir" ] && [ ! -L "$dir" ] && [ -O "$dir" ] || return 1
-    case $(ls -ld "$dir") in
-        drwx------*) printf '%s\n' "$dir" ;;
-        *) return 1 ;;
-    esac
+    local dir=${TMPDIR:-/tmp}
+    dir=${dir%/}/claude-runtime-$EUID
+    # Made here, or already there: either way the checks below decide.
+    [ -e "$dir" ] || [ -L "$dir" ] || mkdir -m 700 "$dir" 2>/dev/null
+    if [ -L "$dir" ] || [ ! -d "$dir" ]; then
+        echo "context-handover: $dir is a symlink or not a directory" >&2
+    elif [ ! -O "$dir" ]; then
+        echo "context-handover: $dir belongs to another user" >&2
+    elif [[ $(ls -ld "$dir") != drwx------* ]]; then
+        echo "context-handover: $dir is not mode 0700" >&2
+    else
+        printf '%s\n' "$dir"
+        return 0
+    fi
+    return 1
 }
 
 # handover_path prints the pending handover's path for this Claude process, or
@@ -104,7 +112,7 @@ nudge() {
     # A subagent's context is its own; the status line reports the main one.
     [ -n "$sid" ] && [ -z "$agent" ] || return 0
 
-    runtime=$(runtime_dir) || return 0
+    runtime=$(runtime_dir 2>/dev/null) || return 0
     tokens=$(cat "$runtime/claude-context-tokens-$sid" 2>/dev/null) || return 0
     [[ $tokens =~ ^[0-9]+$ ]] || return 0
 

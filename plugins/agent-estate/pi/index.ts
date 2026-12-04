@@ -101,15 +101,20 @@ export default async function (pi: ExtensionAPI) {
 		const tokens = ctx.getContextUsage()?.tokens;
 		if (tokens == null) return;
 		const name = `claude-context-tokens-${ctx.sessionManager.getSessionId()}`;
-		let file = name;
+		let problem = "";
 		try {
-			runtimeDir ??= promisify(execFile)(join(pluginRoot, "hooks", "context-handover.sh"), ["runtime"]).then((r) => r.stdout.trim());
-			file = join(await runtimeDir, name);
+			runtimeDir ??= promisify(execFile)(join(pluginRoot, "hooks", "context-handover.sh"), ["runtime"]).then(
+				(r) => r.stdout.trim(),
+				// The hook says why it refused the directory on stderr.
+				(e) => Promise.reject(new Error(String(e.stderr || e.message).trim())),
+			);
+			const file = join(await runtimeDir, name);
+			problem = `writing ${file}: `;
 			await writeFile(file, `${tokens}\n`);
 		} catch (e) {
 			if (tokenFileFailed || !ctx.hasUI) return;
 			tokenFileFailed = true;
-			ctx.ui.notify(`agent-estate: writing ${file}: ${(e as Error).message}; no handover reminders this session`, "warning");
+			ctx.ui.notify(`agent-estate: ${problem}${(e as Error).message}; no handover reminders this session`, "warning");
 		}
 	}
 

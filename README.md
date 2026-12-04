@@ -164,7 +164,7 @@ A plugin's own settings may set only `agent` and `subagentStatusLine`, so two th
   it at session start through `$CLAUDE_ENV_FILE`, for the commands Claude runs only.)
 - **The context handover's token count.** The status line must write the last response's input tokens to
   `$XDG_RUNTIME_DIR/claude-context-tokens-<session_id>`, or without that variable into a private
-  `${TMPDIR:-/tmp}/claude-<uid>` (`hooks/context-handover.sh`'s header has the details);
+  `${TMPDIR:-/tmp}/claude-runtime-<uid>` (`hooks/context-handover.sh`'s header has the details);
   dotfiles' `statusline-command.sh` does. Without it the handover reminder never fires.
 
 Plugin skills are namespaced, as in `agent-estate:cross-review`.
