@@ -52,7 +52,8 @@ by `ls -t "$AUDITS"/*.md | head -1` run before the copy, since names sort `-10`
 before `-2`) and
 `## Known`: every ticket under `$AUDITS/issues/` whose `Status:` is not
 `resolved`, a `wontfix` one marked so, so a finding the user declined is named
-rather than ticketed again. Nothing else: no summary of the
+rather than ticketed again. An open one whose `## Why` lacks the line step 4
+gives it, written before that line existed, gets it now. Nothing else: no summary of the
 code and no suspicion of your own, for the reason `cross-review` keeps its
 record to facts.
 
@@ -178,7 +179,10 @@ Any other pull request that an audit prompted, or that changes this skill, may
 say that an audit ran, and lists no finding. A finding met while working on
 something else, or deferred from a fix's review, goes to a ticket under
 `security-audits/issues/`, never to `TODO.md`, which other skills' "defer to
-TODO.md" would otherwise send it to; reference it by `security-audits/NN`.
+TODO.md" would otherwise send it to; reference it by `security-audits/NN`. In a
+synced repo, ask step 4's question first and write the ticket only once the user
+has answered; if they decline, the finding stays in the review record or report
+that already holds it, or else with the user, and nowhere that is pushed.
 
 This binds every session that reads the report, not only this one. The one
 that fixes a ticket reads it through the ticket's `## Why`, which is why that
