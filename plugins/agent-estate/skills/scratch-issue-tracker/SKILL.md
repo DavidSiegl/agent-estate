@@ -25,6 +25,8 @@ Bitbucket. A ticket is a file; its triage state is a line inside it.
 - **One file per ticket, never a combined tickets file.** Numbers start at `01`
   and are never reused.
 - Triage state is a `Status:` line near the top of each issue file.
+  `/to-tickets` writes it, and `Blocked by:`, in bold (`**Status:** ready-for-agent`):
+  read those as the same lines, and write the plain form when you change one.
 - A review record is keyed on a branch, not a feature, so `reviews/` sits beside
   the feature directories rather than inside one. Its state line is `Verdict:`,
   deliberately not `Status:` — the wayfinding scan reads `Status:` and a review
