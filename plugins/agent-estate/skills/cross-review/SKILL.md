@@ -161,24 +161,25 @@ reviewed. So a fix means another round: append `## Round N` to the record,
 launch a fresh reviewer on it the same way as Role 1 (`open.md`), and let it
 update `Head` and `Verdict`. A record whose audit is due gets a fresh auditor in
 every round too, which checks its own findings' dispositions, then audits the
-fix range, `<previous audit sha>..<new HEAD sha>`, in place of the whole
-branch, and writes `Audit:` for the new head.
+fix range, `<previous sha>..<new HEAD sha>`, in place of the whole branch,
+and writes `Audit:` for the new head.
 
-**Each reader starts where it last read, as only it could have recorded.** The
-reviewer's previous Head is the sha on the last `verdict findings` or
-`verdict pass` line of `receipts/<record name>` beside the record; the auditor's
-previous audit sha is the sha on the `Audit:` line when that line reads
-`findings` or `pass`. Those name a head that reader read, and no session but
-that reader writes them (receipts only the hook, `Audit:` only the auditor). A
-`blocked` sha was not read, a round's section is the implementer's to edit, and
-`Head:` was set back at step 1, so none of those counts. Where there is no
-such sha (no reviewer or auditor has read this record since receipts began, or
-its last round stopped before a verdict), the reader reads the whole branch,
-`<Base>..<new HEAD sha>`.
+**Each reader starts where it last read, as only it could have recorded.** A
+reader's previous sha is the sha on its last `findings` or `pass` receipt in
+`receipts/<record name>` beside the record (`verdict` lines for the reviewer,
+`audit` lines for the auditor) that names a sha other than the head now under
+review: such a receipt names a head that reader read, and only the hook writes
+there. None of these counts: a `blocked` sha, which was not read; a receipt for
+the head under review, which is a run judged failed and being rerun
+(`open.md`); a round's section, which the implementer may edit; `Head:` and
+`Audit:` themselves, which a record from before receipts carries unguarded and
+`review.md` step 1 sets back. Where no receipt counts (that reader has not
+given a findings or pass verdict on this record since receipts began), it reads
+the whole branch, `<Base>..<new HEAD sha>`.
 
 **A later round reviews the fix, not the branch again.** The reviewer checks
 that each disposition holds at the new head, then reviews the diff since its
-previous Head (`<previous Head>..<new HEAD sha>`, the range form of
+previous sha (`<previous sha>..<new HEAD sha>`, the range form of
 `review.md` step 2), and records a new finding only at a severity the Stakes
 table allows for later rounds. Anything below that bar, or in code the fix did
 not touch, goes under "Raised and not recorded" with one line each. Which passes
@@ -186,16 +187,16 @@ to re-run is the reviewer's call, not the author of the fix's.
 
 **A round that only merges in a reviewed branch reviews the resolution.** When
 the new head is a merge of exactly two parents (`<merge sha>^3` does not
-resolve), whose first parent is the reader's previous Head or previous audit
-sha (above) and whose second is an ancestor of `origin/<default>` or the `Head:` of a passed record
-(`lead`'s batch branch), the reader reads only what the merge itself decided,
-`git show --remerge-diff <merge sha>`, instead of the range, which would hold
-the other branch's already-reviewed changes. Each reader checks all three
-first: when any fails, or the reader has no such sha, a
+resolve), whose first parent is this reader's own previous sha (above), not the
+other reader's, and whose second is an ancestor of `origin/<default>` or the
+`Head:` of a passed record (`lead`'s batch branch), the reader reads only what
+the merge itself decided, `git show --remerge-diff <merge sha>`, instead of the
+range, which would hold the other branch's already-reviewed changes. Each reader
+checks all three first: when any fails, or this reader has no previous sha, a
 commit this reader never read may sit behind the merge, and it reads its range
-as in any other round. A clean merge shows nothing; they check
-that and pass it. What the two sides break together without conflicting is
-for the tests and acceptance run at the new head to catch, not for reading.
+as in any other round. A clean merge shows nothing; they check that and pass it.
+What the two sides break together without conflicting is for the tests and
+acceptance run at the new head to catch, not for reading.
 
 **A closing round settles nits.** When a round leaves only `nit`s open, the
 implementer fixes or defers them in one commit that touches comments, docs and
