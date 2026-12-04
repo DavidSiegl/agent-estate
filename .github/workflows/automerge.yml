@@ -7,9 +7,9 @@
 # leaves the merge to that one's run. So a check the ruleset requires must come from a
 # workflow in `workflows:` below, or nothing runs once it passes. Two runs for one commit can
 # also both reach the merge; the loser finds the pull request merged or updated and says so.
-# Commit statuses are not read: nothing here posts one. The merge loop is a copy of the
-# template's: change both together. They already differ in one place: `settled`, which
-# stops two runs for one commit from both merging, exists only in this copy.
+# Commit statuses are not read: nothing here posts one. The helpers and the merge loop are
+# copies of the template's, which tests/automerge_test.py holds to the same text: change
+# both together.
 #
 # Held for a human: drafts, and pull requests labelled no-automerge, from forks, or into
 # another branch.
