@@ -2,6 +2,13 @@
 
 ## Open issues
 
+- **With `ci: jenkins` and `automerge`, a draft marked ready waits for its next push.** The template's
+  `automerge.yml` runs on a `status` event, and marking a draft ready makes Jenkins post none, so the pull request
+  the README has an agent open as a draft (a Python gate's findings to weigh, or one kept for a human) does not
+  merge until something pushes to it again. It fails safe. Closes when `automerge.yml` also runs on
+  `pull_request: ready_for_review` (and `unlabeled`) and checks the head's status there, or when the README says to
+  push again after marking it ready. From review 28.
+
 - **Nothing sits between `cross-review` alone and `lead` for a few small tickets.** `lead` costs at least three
   sessions a ticket and says a one-file fix does not earn it; for two to four small tickets that is heavy, and the
   cheap alternative, mattpocock-skills' `/implement-spec`, runs subagents in one context (what `lead`'s separation

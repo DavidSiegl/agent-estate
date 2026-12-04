@@ -42,15 +42,37 @@ at its root.
 ## Quality gate
 
 `scripts/gate [BASE]` runs the tests with coverage and the pinned octoflow-gate release over the change since BASE
-(default the branch `main`), writing `quality.md` (and `quality.json`, the same report for programs). Run it before
-handing a branch to review; fix each issue it lists on changed lines, and fix or justify each finding to weigh. A
-change to docs alone (`docs/` and top-level Markdown) runs the gate's linters and no tests.
+(default the branch `main`), writing `quality.md` (and `quality.json`, the same report for programs). Fix each issue
+it lists on changed lines, and fix or justify each finding to weigh. A change to docs alone (`docs/` and top-level
+Markdown) runs the gate's linters and no tests.
 {%- elif gate == 'own' %}
 
 ## Quality gate
 
 `scripts/gate [BASE]` is this repo's own quality gate over the change since BASE (default the branch `main`); its
-header says what it checks and what CI expects of it. Run it before handing a branch to review, and fix what it reports.
+header says what it checks and what CI expects of it. Fix what it reports.
+{%- endif %}
+{%- if gate != 'none' %}
+
+{% if ci == 'none' -%}
+Run it before handing a branch to review.
+{%- else -%}
+Don't run it locally, before pushing or at any other time: CI runs it on every pull request (see "CI and merging"),
+and CI's verdict is the one that counts. Push the branch once it is whole, then read the report on the pull request
+and push the fixes.
+{%- if ci == 'jenkins' %}
+The report is the `quality.md` archived with the build its status links to; when the gate could not judge and wrote
+none, the build's log says why.
+{%- else %}
+The report is the `gate` check's job summary; when the gate could not judge and wrote none, the job's log says why.
+{%- endif %}
+{%- if gate == 'python' and automerge %}
+A passing gate can still list findings to weigh, and auto-merge merges on a pass: open the pull request as a draft,
+and mark it ready once each is fixed or justified.
+{%- endif %}
+Two things may still run locally: a test you are writing or fixing, on its own, and `scripts/gate` itself while you
+are writing or changing that script.
+{%- endif %}
 {%- endif %}
 {%- if ci != 'none' %}
 
