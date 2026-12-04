@@ -181,13 +181,12 @@ branch. The spec is the thing under test first.
    test where the lane has a test layer, and `## Comments` names which test
    covers which criterion, or says which has none and why.
 3. **Commit and open the review record**: `cross-review` Role 1 (`open.md`),
-   facts only,
-   with `Base:` the merge base with the ticket's `Batch:` branch
+   facts only, with `Base:` the merge base with the ticket's `Batch:` branch
    (`git merge-base HEAD <batch>`) rather than the default branch, since the
    tickets folded onto it before this one passed their own records, and with
-   `Audit: requested` when that skill's "Security audit" says one is due
-   (the ticket's `Security audit: yes` is one such case). Then **stop**. The
-   lead launches the reviewer and the auditor; you do not, and you do not push.
+   `Audit: requested` when that skill's "Security audit" says one is due (the
+   ticket's `Security audit: yes` is one such case). Then **stop**. The lead
+   launches the reviewer and the auditor; you do not, and you do not push.
 
 Never touch `spec.md`, `Dispatch:`, `Accepted:`, `Head:`, `Verdict:`, or
 `Audit:` past `requested`. If the spec is wrong, that is a challenge, not an

@@ -12,13 +12,13 @@ auditor's.
    about to review. Note both in the record.
 2. Run the passes the diff earns, at the depth `Stakes:` gives (`SKILL.md`'s
    Stakes table; in a later round, its Rounds). Run
-   `/code-review <level> <Base>..<HEAD sha>`, plus the spec conformance pass below when the record
-   names a ticket. pi has neither: there, load the `code-review` skill
-   (mattpocock-skills) with `<Base>` as its fixed point; its Spec axis is the
-   conformance pass. Give it the range, both ends as shas: a lone sha is taken
-   as the commit to review, so on a stacked branch it reviews the branch below
-   instead. Note in `Passes:` which ran, with the range, and which the diff did
-   not earn.
+   `/code-review <level> <Base>..<HEAD sha>`, plus the spec conformance pass
+   below when the record names a ticket. pi has neither: there, load the
+   `code-review` skill (mattpocock-skills) with `<Base>` as its fixed point; its
+   Spec axis is the conformance pass. Give it the range, both ends as shas: a
+   lone sha is taken as the commit to review, so on a stacked branch it reviews
+   the branch below instead. Note in `Passes:` which ran, with the range, and
+   which the diff did not earn.
 3. Confirm every finding against the file before recording it — a pass working
    from a hunk can be confidently wrong about scope.
 4. Write the findings into the record, worst first, each with its severity,
