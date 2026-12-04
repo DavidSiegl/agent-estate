@@ -51,7 +51,10 @@ like the records, they are trusted, not verified.
 
 Fails open, deliberately: an error in the gate itself allows the push, with a
 warning. A gate that cannot prove a push is unreviewed must not be the reason
-it cannot happen. Exit 1 refuses, with the reason on stderr, which git prints
+it cannot happen. A record or receipts file it cannot read is not such an
+error but a record that passes nothing: the files sit in a working tree the
+session being gated can change, so one `mkdir` or `chmod` there must not open
+the gate. Exit 1 refuses, with the reason on stderr, which git prints
 and Claude reads.
 """
 
@@ -112,7 +115,7 @@ def low_stakes(text: str) -> bool:
 def receipts(path: str) -> dict[str, tuple[str, str]]:
     """The last receipt of each kind in the receipts file at path, as
     {"verdict" | "audit": (state, sha)}, sha `-` for none; {} when there is no
-    such file. ../record-guard.py writes them."""
+    such file or it cannot be read. ../record-guard.py writes them."""
     last = {}
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -120,8 +123,8 @@ def receipts(path: str) -> dict[str, tuple[str, str]]:
                 words = line.split()
                 if len(words) >= 3 and words[0] in ("verdict", "audit"):
                     last[words[0]] = (words[1], words[2])
-    except FileNotFoundError:
-        pass
+    except OSError:
+        return {}
     return last
 
 
@@ -134,14 +137,18 @@ def records(reviews: list[str]) -> tuple[list[str], list[str], list[str]]:
     (it has an `Audit:` line, or not low_stakes(text)), `Audit: pass` for the
     same sha as `Head:`, each only when its receipt (receipts()) says the same.
     A record whose audit is due and has not passed names its head in the second
-    list, whatever its verdict."""
+    list, whatever its verdict. A record that cannot be read is in neither list."""
     passed, unaudited, summary = [], [], []
     for d in reviews:
         for name in sorted(os.listdir(d)):
             if not name.endswith(".md"):
                 continue
-            with open(os.path.join(d, name), encoding="utf-8", errors="replace") as f:
-                text = f.read()
+            try:
+                with open(os.path.join(d, name), encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+            except OSError as err:
+                summary.append(f"  {os.path.join(d, name)} — unreadable, passes nothing: {err.strerror}")
+                continue
             verdict = re.search(r"^Verdict:[ \t]*([a-z-]*)", text, re.M)
             head = re.search(r"^Head:[ \t]*([0-9a-f]{7,40})", text, re.M)
             verdict, head = verdict and verdict.group(1), head and head.group(1)
@@ -237,7 +244,7 @@ def message(refusal: Refusal) -> str:
         "",
         "Do not write the Head, Verdict or Audit lines yourself — those are the reviewer's and the auditor's,",
         "and the gate counts them only with the receipt a session launched as reviewer or auditor leaves",
-        "(a record marked \"no reviewer's receipt\" needs that reviewer run).",
+        "(a record marked \"no reviewer's receipt\" needs a reviewer run, \"no auditor's receipt\" an auditor run).",
         "Do not add REVIEW_GATE=off; that bypass is the user's to type.",
     ]
     return "\n".join(lines)

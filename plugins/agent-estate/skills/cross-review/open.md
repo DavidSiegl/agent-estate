@@ -69,7 +69,8 @@ Details in that line, each of which fails loudly if you get it wrong:
   since it leaves no receipt.
 - **`timeout -k 2m 45m`** (coreutils; `gtimeout` on macOS). A background run
   that hangs never exits, and its exit is the only thing that wakes the
-  session waiting for it. Exit status 124 means it hit the limit: relaunch the
+  session waiting for it. Exit status 124 means it hit the limit, 137 that it
+  then ignored the SIGTERM and was killed two minutes later: relaunch the
   round once, and take a second timeout to the user. The limit is generous: a
   `high`-stakes review takes about twenty minutes.
 - **The log under `$REVIEWS/logs/`**, not a session's scratchpad: a session
@@ -114,7 +115,7 @@ jq -r 'select(.type=="result") | "\(.is_error) \(.api_error // "-") \(.result[0:
 grep -m1 '^Head:' "$REVIEWS/NN-<slug>.md"
 ```
 
-The run failed when it exited 124 (the timeout), when `is_error` is `true`, or
+The run failed when it exited 124 or 137 (the timeout), when `is_error` is `true`, or
 when `Head:` is not the sha you asked it to review. `subtype` reads `success` even then. A usage limit gives
 `usage_limit_reached` and the reset time in the result text, after a few
 seconds and two turns. The record keeps the previous round's `Verdict`, so a

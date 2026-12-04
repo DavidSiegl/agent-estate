@@ -65,11 +65,11 @@ check 0 "$R" origin main            # up to date: no ref to update
 REVIEW_GATE=off check 0 "$R" origin b
 check 0 "$R" origin :b              # a deletion sends no commit
 check 0 "$T/plain" origin main:plain
-# A record the gate cannot read fails open.
+# A record the gate cannot read passes nothing: the working tree is the gated
+# session's to change, so a chmod there must not open the gate.
 chmod 000 "$T/repo/.scratch/reviews/02-b.md"
-check 0 "$R" origin b:unreadable
+check 1 "$R" origin b:unreadable
 chmod 644 "$T/repo/.scratch/reviews/02-b.md"
-g -C "$R" push -q origin :unreadable
 
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$W" -u origin b

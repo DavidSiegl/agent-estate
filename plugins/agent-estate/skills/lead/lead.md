@@ -92,7 +92,7 @@ applies to every push.
 ## L3 — when an implementer exits
 
 First ask the log whether the run worked, as `cross-review`'s `open.md` says
-for the reviewer's: exit status 124 (the timeout), `is_error`, a usage limit,
+for the reviewer's: exit status 124 or 137 (the timeout), `is_error`, a usage limit,
 `$LOG.err`. Then read the ticket's `Status:`.
 
 - **`needs-info`.** If the spec answers it, amend the ticket (a round,
@@ -232,7 +232,9 @@ ticket accepted, a question is with the user, or a background wait is
 running. Never end a turn waiting on nothing.
 
 On the user's stop, launch nothing more and stop every run still going (the
-background task, or `pkill -f "$SID"` for one started before a `/clear`). Each
+background task; for one started before a `/clear`, `pkill -f "$SID"` for an
+implementer and `pkill -f "<record path>"` for a reviewer or auditor, whose
+launch line names its record and no session id). Each
 keeps its commits and its worktree; when the user lets you go on, resume each
 from L3's "Neither".
 

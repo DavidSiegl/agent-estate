@@ -42,7 +42,9 @@ Three consequences shape everything below:
   transcript is gone at the next `/clear`, and it was expensive to derive.
 - **The implementer never writes the `Head` or `Verdict` lines.** Those are the
   reviewer's, and `Audit:` past `requested` is the auditor's. Everything else in
-  the record is the implementer's to maintain. The plugin's `record-guard` hook
+  the record is the implementer's to maintain, except that a `Stakes:` line
+  mentioning `high`, once written, stays unless the reviewer or the auditor
+  takes it off. The plugin's `record-guard` hook
   holds this: each launch line names its session's role in `AGENT_ESTATE_ROLE`,
   the hook refuses an edit of a line by a session that does not own it, and when
   the reviewer or the auditor writes its line, the hook leaves a receipt under
@@ -221,7 +223,9 @@ gate, so `${CLAUDE_PLUGIN_ROOT}/hooks/no-verify-push.sh` refuses any command tha
 it. A `Verdict: pass` or `Audit: pass` counts only with the matching receipt in
 `.scratch/reviews/receipts/`, so a record reviewed by a reviewer launched
 without `AGENT_ESTATE_ROLE=reviewer` (or before the plugin had receipts) needs
-one more reviewer run. The records are those of the main checkout and of the checkout the push runs
+one more reviewer run, and one whose audit is due one more auditor run with
+`AGENT_ESTATE_ROLE=auditor`; the gate marks each line it did not count with
+"(no reviewer's receipt)" or "(no auditor's receipt)". The records are those of the main checkout and of the checkout the push runs
 in. The hook's docstring has the full rule; `${CLAUDE_PLUGIN_ROOT}/hooks/review-gate_test.sh`
 exercises it.
 

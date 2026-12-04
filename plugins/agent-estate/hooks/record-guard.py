@@ -17,7 +17,13 @@ Lines owned (a line is one that starts with the key, as the gate reads them):
     Any session may write these in their unreviewed form: `Verdict: requested`,
     `Head:` naming no sha, `Audit: requested`. That is how a record is opened.
     Only the auditor may remove an `Audit:` line, since removing it can make an
-    audit no longer due.
+    audit no longer due; the one exception is `Audit: requested` removed by a
+    session not launched, which opened the record and drops the template's line
+    when no audit is due.
+    `Stakes:` mentioning high   anyone adds one; only the reviewer or the
+    auditor may leave the record with fewer, since a raise taken back makes
+    the audit no longer due. A Stakes line as the gate reads one
+    (`low_stakes` in git/pre-push).
   in a ticket, any other .md under a .scratch/ directory
     `Accepted:` and `Dispatch:`   the lead's: no launched role may write them.
   .scratch/reviews/receipts/      nobody's: only this hook writes there.
@@ -31,16 +37,18 @@ PreToolUse, for Bash: refuses a command that names an owned key (`Verdict:`,
 `Head:`, `Audit:`, `Accepted:`, `Dispatch:`, as the role may not write it; the
 record's three for every role, since a reviewer writing its verdict through
 Bash would leave no receipt) or the receipts directory, and also has a
-write-shaped part: a `>` redirect to anything but /dev/null or another
-descriptor, `sed -i`, `perl -i`, `tee`, or an inline python, node or ruby
-script. A text match, not a parser, like no-verify-push.sh: a false refusal
-costs one explained retry; what it misses is a deliberate bypass, and the
-receipts catch that at the gate.
+write-shaped part: a `>` or `>>` redirect to anything but /dev/null or
+another descriptor, `sed -i`, `perl -i`, `tee`, or the word python, node or
+ruby anywhere (an inline script). A text match, not a parser, like
+no-verify-push.sh: a false refusal costs one explained retry; what it misses
+is a deliberate bypass, and the receipts catch that at the gate.
 
 PostToolUse, for Write, Edit and MultiEdit by a `reviewer` or `auditor` on a
-record: appends a receipt for the line it owns, as the record now reads, to
-<records dir>/receipts/<record name>, when it differs from the last receipt
-of its kind. A receipt line is
+record, when the text the call wrote holds a line the role owns: appends a
+receipt for that line, as the record now reads, to <records dir>/receipts/
+<record name>, when it differs from the last receipt of its kind. A call
+that wrote none (a finding, a round heading) leaves none, so a receipt
+attests a line the session wrote, not one it found there. A receipt line is
 
     <verdict|audit> <state> <sha or -> <session id> <UTC time>
 
@@ -50,10 +58,13 @@ write is reported to the session with exit 2, since the gate will then refuse
 the verdict.
 
 The limit, stated once: every session runs as the same user, with Bash. A
-session set on forging a verdict can append a receipt by hand. What this
-stops is the shortcut, an agent writing `Verdict: pass` itself through any
-editing tool or an obvious shell edit, and it makes anything past that a
-deliberate act the gate can name.
+session set on forging a verdict can append a receipt by hand, or copy a
+record and its receipts to another name, and the gate cannot tell: a receipt
+records neither the record's content nor anything the gate verifies about
+the session. What this stops is the shortcut, an agent writing
+`Verdict: pass` itself through any editing tool or an obvious shell edit, so
+anything past that takes a deliberate act with Bash on files no instruction
+sends a session to.
 
 Anything this hook cannot read (no file path, an unreadable file, a payload
 that is not JSON) it lets through: the gate stays the check that matters.
@@ -65,17 +76,22 @@ import os
 import re
 import sys
 
+# The role this session was launched as, one of LAUNCHED; "" for a session
+# not launched by a skill (the user's own, or a lead).
 ROLE = os.environ.get("AGENT_ESTATE_ROLE", "")
 
 # Key -> the role that owns it in a record. Everyone may write the unreviewed form.
 RECORD_OWNERS = {"Head": "reviewer", "Verdict": "reviewer", "Audit": "auditor"}
 # Keys of a ticket that only an interactive session (the lead) writes.
 TICKET_KEYS = ("Accepted", "Dispatch")
+# The roles a skill's launch line sets; every other session is interactive.
 LAUNCHED = ("implementer", "reviewer", "auditor")
+# The roles that may take a high Stakes line off a record.
+STAKES_OWNERS = ("reviewer", "auditor")
 
 _SHA = re.compile(r"\b[0-9a-f]{7,40}\b")
 _WRITE = re.compile(
-    r"(?<![-=<>&|])>>?(?!&|\s*/dev/null|\s*&)"  # a redirect to a file
+    r"(?<![-=<>&|])>>?(?![>&]|\s*/dev/null|\s*&)"  # a redirect to a file
     r"|\bsed\s+(?:-[a-zA-Z]*i|--in-place)|\bperl\s+-[a-zA-Z]*i|\btee\b"
     r"|\b(?:python3?|node|ruby)\b")
 
@@ -83,6 +99,13 @@ _WRITE = re.compile(
 def owned_lines(text: str, keys) -> list[str]:
     """The lines of text that start with one of keys and a colon, in order."""
     return re.findall(rf"^(?:{'|'.join(keys)}):.*$", text, re.M)
+
+
+def high_stakes_lines(text: str) -> list[str]:
+    """The lines of text that git/pre-push's low_stakes() reads as Stakes lines
+    mentioning high: first word Stakes, in any case and wrapping."""
+    return [line for line in re.findall(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I)
+            if re.search(r"\bhigh\b", line, re.I)]
 
 
 def unreviewed(line: str) -> bool:
@@ -94,7 +117,7 @@ def unreviewed(line: str) -> bool:
     return value == "requested"
 
 
-def kind(path: str) -> str | None:
+def scratch_kind(path: str) -> str | None:
     """`record`, `receipt` or `ticket` for a path the hook guards, else None."""
     parts = os.path.normpath(path).split(os.sep)
     if ".scratch" not in parts:
@@ -109,13 +132,16 @@ def kind(path: str) -> str | None:
     return None if rest[:1] == ["reviews"] else "ticket"
 
 
-def after(tool: str, data: dict, before: str) -> str | None:
-    """The file's text as the call would leave it; None when the call's shape is unknown."""
+def edits_of(tool: str, data: dict) -> list[tuple[str | None, str, bool]] | None:
+    """The call's edits in order, as (old text, new text, whether every
+    occurrence of old is replaced); a Write is one edit with old None. None
+    when the call's shape is unknown. Reads Claude Code's old_string,
+    new_string and replace_all, pi's oldText and newText, and either's edits list."""
     if tool == "Write":
         content = data.get("content")
-        return content if isinstance(content, str) else None
+        return [(None, content, False)] if isinstance(content, str) else None
     edits = data.get("edits") if isinstance(data.get("edits"), list) else [data]
-    text = before
+    result = []
     for e in edits:
         if not isinstance(e, dict):
             return None
@@ -123,11 +149,22 @@ def after(tool: str, data: dict, before: str) -> str | None:
         new = e.get("new_string", e.get("newText"))
         if not isinstance(old, str) or not isinstance(new, str):
             return None
-        text = text.replace(old, new) if e.get("replace_all") else text.replace(old, new, 1)
+        result.append((old, new, bool(e.get("replace_all"))))
+    return result
+
+
+def text_after(tool: str, data: dict, before: str) -> str | None:
+    """The file's text, before, as the call would leave it; None when the call's shape is unknown."""
+    edits = edits_of(tool, data)
+    if edits is None:
+        return None
+    text = before
+    for old, new, every in edits:
+        text = new if old is None else text.replace(old, new) if every else text.replace(old, new, 1)
     return text
 
 
-def refusal(what: str, before: str, now: str) -> str | None:
+def edit_refusal(what: str, before: str, now: str) -> str | None:
     """Why this session may not turn before into now, for a file of kind what; None if it may."""
     if what == "receipt":
         return "Only the record-guard hook writes receipts; no session edits them."
@@ -145,9 +182,14 @@ def refusal(what: str, before: str, now: str) -> str | None:
             return (f"`{line.strip()}` is the {owner}'s to write, and this session is "
                     f"{ROLE or 'not one launched as ' + owner}. The cross-review skill has the roles: "
                     f"launch the {owner} and let it write the line.")
-    if ROLE != "auditor" and any(line.startswith("Audit:") for line in removed) \
-            and not any(line.startswith("Audit:") for line in added):
+    dropped = [line for line in removed if line.startswith("Audit:")]
+    opener_drops_request = ROLE == "" and all(line.strip() == "Audit: requested" for line in dropped)
+    if ROLE != "auditor" and dropped and not any(line.startswith("Audit:") for line in added) \
+            and not opener_drops_request:
         return "Once on a record, the Audit: line stays for every later round (cross-review, \"Security audit\")."
+    if ROLE not in STAKES_OWNERS and len(high_stakes_lines(now)) < len(high_stakes_lines(before)):
+        return ("A Stakes line that mentions high stays on the record; only the reviewer or the auditor "
+                "may take one off (cross-review, \"Stakes and severity\": the reviewer raises, never lowers).")
     return None
 
 
@@ -166,8 +208,11 @@ def bash_refusal(cmd: str) -> str | None:
     return None
 
 
-def receipt(path: str, session: str) -> None:
-    """Append this role's receipt for the record at path, unless the last one already says it."""
+def append_receipt(path: str, session: str) -> None:
+    """Append this role's receipt for the record at path, as the record now
+    reads, to receipts/<record name> beside it, unless the last receipt of its
+    kind already says it. session is the session id the receipt names. Raises
+    OSError when the record cannot be read or the receipt cannot be written."""
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
     if ROLE == "reviewer":
@@ -181,7 +226,7 @@ def receipt(path: str, session: str) -> None:
         return
     out = os.path.join(os.path.dirname(path), "receipts", os.path.basename(path))
     try:
-        with open(out, encoding="utf-8") as f:
+        with open(out, encoding="utf-8", errors="replace") as f:
             last = [line.split()[:3] for line in f if line.startswith(entry[0] + " ")]
     except FileNotFoundError:
         last = []
@@ -208,14 +253,16 @@ def main() -> int:
         if tool not in ("Write", "Edit", "MultiEdit") or not isinstance(path, str):
             return 0
         path = os.path.join(payload.get("cwd") or "", path)
-        what = kind(path)
+        what = scratch_kind(path)
         if what is None:
             return 0
         if event == "PostToolUse":
-            if what != "record" or ROLE not in ("reviewer", "auditor"):
+            keys = [k for k, owner in RECORD_OWNERS.items() if owner == ROLE]
+            written = [new for _, new, _ in edits_of(tool, data) or []]
+            if what != "record" or not keys or not any(owned_lines(new, keys) for new in written):
                 return 0
             try:
-                receipt(path, str(payload.get("session_id", "")))
+                append_receipt(path, str(payload.get("session_id", "")))
             except OSError as err:
                 print(f"record-guard: no receipt written for {path}, so the review gate will not count "
                       f"this verdict: {err}", file=sys.stderr)
@@ -228,8 +275,8 @@ def main() -> int:
             before = ""
         except OSError:
             return 0
-        now = after(tool, data, before)
-        why = None if now is None else refusal(what, before, now)
+        now = text_after(tool, data, before)
+        why = None if now is None else edit_refusal(what, before, now)
     if why:
         print(f"record-guard: {why}", file=sys.stderr)
         return 2
