@@ -168,7 +168,8 @@ and it reads `<Base>..<new HEAD sha>`), and writes `Audit:` for the new head.
 **A later round reviews the fix, not the branch again.** The reviewer checks
 that each disposition holds at the new head, then reviews the diff since the
 last reviewed head (`<previous Head>..<new HEAD sha>`, the range form of
-`review.md` step 2), and records a new finding only at a severity the Stakes
+`review.md` step 2; once step 1 sets `Head:` back, the previous Head is the sha
+on the last `verdict` line of `receipts/<record name>` that names one), and records a new finding only at a severity the Stakes
 table allows for later rounds. Anything below that bar, or in code the fix did
 not touch, goes under "Raised and not recorded" with one line each. Which passes
 to re-run is the reviewer's call, not the author of the fix's.

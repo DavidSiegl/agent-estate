@@ -8,8 +8,9 @@ tickets and `git diff <Base>..<HEAD>` (in a later round whose previous `Audit:`
 line names a sha, the range `SKILL.md`'s Rounds gives), and nothing about why
 the change was made:
 
-1. Check `Base` resolves and note the `HEAD` you audit, as the reviewer does
-   (`review.md` step 1).
+1. Check `Base` resolves and note the `HEAD` you audit in your section. Leave
+   `Head:` and `Verdict:` as they are: the reviewer, running beside you, sets
+   them back and writes them, and the hook refuses you any change to them.
 2. Walk the diff for each of these that it touches, and say in the
    `## Security audit` section which applied and which did not:
    - untrusted input (a request, a file, an issue body, an environment value)

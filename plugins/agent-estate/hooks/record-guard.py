@@ -16,15 +16,20 @@ Lines owned (a line is one that starts with the key, as the gate reads them):
     `Audit:`                 the auditor's
     Any session may write these in their unreviewed form: `Verdict: requested`,
     `Head:` naming no sha, `Audit: requested`. That is how a record is opened.
+    The reviewer and the auditor are held tighter on `Head:` and `Verdict:`,
+    below.
     Only the auditor may remove an `Audit:` line or turn one back to
     `requested`, since either can make an audit no longer due.
     `Stakes:` mentioning high   anyone adds one; only the reviewer or the
     auditor may leave the record with fewer, since a raise taken back makes
     the audit no longer due. A Stakes line as the gate reads one
     (`low_stakes` in git/pre-push).
-    The reviewer writes a verdict only over the unreviewed form of both
-    lines, and with a sha on `Head:`; it may always set both back to that
-    form. So a sha never stands beside a verdict given for another.
+    The reviewer may change `Head:` and `Verdict:` in two ways only: set
+    both back to their unreviewed form, from any state, or write a verdict
+    (a state other than requested) with a sha on `Head:` over that form. So a
+    sha never stands beside a verdict given for another, nor beside none.
+    The auditor leaves both as they are: it runs beside the reviewer, and a
+    reset of its own would erase the reviewer's verdict.
     While a record has no receipt (below) and its `Head:` names no sha, no
     reviewer or auditor has written on it, so it is still being opened: the
     session opening it, an interactive one or an implementer, may set its
@@ -209,7 +214,11 @@ def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
             or not (opener or any(line.startswith("Audit:") for line in added))):
         return "Once on a record, the Audit: line stays for every later round (cross-review, \"Security audit\")."
     was, will = owned_state(before, "verdict"), owned_state(now, "verdict")
-    if ROLE == "reviewer" and was != will and will != UNREVIEWED and not (was == UNREVIEWED and will[1] != "-"):
+    if ROLE == "auditor" and was != will:
+        return ("Head: and Verdict: are the reviewer's, which runs beside the auditor; leave both as they "
+                "are (cross-review's audit.md, step 1).")
+    verdict_over_unreviewed = was == UNREVIEWED and will[0] not in ("", UNREVIEWED[0]) and will[1] != "-"
+    if ROLE == "reviewer" and was != will and will != UNREVIEWED and not verdict_over_unreviewed:
         return ("A verdict is written only over Head: and Verdict: in their unreviewed form, together with "
                 "the sha it is for, so no sha stands beside a verdict given for another. Set both back first, "
                 "`Head: <under review>` and `Verdict: requested` in one edit (cross-review's review.md, step 1).")

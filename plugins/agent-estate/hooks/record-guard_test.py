@@ -195,7 +195,7 @@ class RecordGuard(unittest.TestCase):
         self.assertEqual(self.edit("# Review 01 — b\n", "# Review 01 — b\n\n### F1 — y\n", "reviewer"), 0)
         self.assertEqual(self.receipts(), {"verdict": ("started", "-")})
 
-    def test_head_moves_only_with_the_verdict(self):
+    def test_a_verdict_is_written_only_over_the_unreviewed_form(self):
         receipts = self.record.parent / "receipts" / "01-b.md"
         receipts.parent.mkdir()
         receipts.write_text(f"verdict pass {SHA} s t\n")
@@ -217,6 +217,20 @@ class RecordGuard(unittest.TestCase):
         self.assertEqual(self.edit(f"Head: {SHA}\nVerdict: pass", "Head: <under review>\nVerdict: requested",
                                    "reviewer"), 0)
         self.assertEqual(self.receipts(), {"verdict": ("requested", "-")})
+
+    def test_head_takes_a_sha_only_with_a_verdict(self):
+        # A Head recorded early, Verdict still requested: a run ending here would leave a sha
+        # beside no verdict (review 29, F23).
+        self.assertEqual(self.edit("Head: <not yet reviewed>", f"Head: {SHA}", "reviewer"), 2)
+        self.assertEqual(self.edit("Head: <not yet reviewed>\nVerdict: requested",
+                                   f"Head: {SHA}\nVerdict: findings", "reviewer"), 0)
+
+    def test_the_auditor_leaves_head_and_verdict_as_they_are(self):
+        # The auditor runs beside the reviewer; a reset of its own would erase the reviewer's verdict.
+        self.record.write_text(RECORD.replace("<not yet reviewed>", SHA).replace("requested\nAudit", "pass\nAudit"))
+        self.assertEqual(self.edit(f"Head: {SHA}\nVerdict: pass", "Head: <under review>\nVerdict: requested",
+                                   "auditor"), 2)
+        self.assertEqual(self.edit("Verdict: pass", "Verdict: requested", "auditor"), 2)
 
     def test_a_reset_is_allowed_whatever_the_verdict_reads(self):
         # Verdict set back to requested by another session, Head still naming a sha.
