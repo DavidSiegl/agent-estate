@@ -130,8 +130,10 @@ same version fails that check on its new head and is not merged. The version is 
 `pyproject.toml`, `Cargo.toml`, `package.json` or `VERSION` that holds one. `scripts/release`'s header is the rule:
 which file, which paths are exempt, and how versions compare.
 
-On GitHub Actions, the Gate workflow's `release` job releases on each push to `main` that passes the gate, with the
-workflow's own token, so it needs no secret; a merge auto-merge makes with `AUTOMERGE_TOKEN` triggers it. On Jenkins,
+On GitHub Actions, the Gate workflow's `package` and `publish` jobs release on each push to `main` that passes the
+gate, with the workflow's own token, so they need no secret; a merge auto-merge makes with `AUTOMERGE_TOKEN` triggers
+them. `package` runs `scripts/package` with a token that can only read, and only `publish`, which runs no build code,
+can write. On Jenkins,
 the job needs:
 
 - a **string credential** named by `jenkins_release_credential` (no default), holding a GitHub token that may
