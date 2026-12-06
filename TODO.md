@@ -22,6 +22,14 @@
   has a lighter mode (one implementer session taking a batch of small tickets, still reviewed and accepted per
   ticket) or a decision, recorded here, that the gap is not worth filling.
 
+- **A batch's second integration leaves two records naming `<batch>-merge`.** Review 30, round 2, raised and not
+  recorded: "after an integration folds and a later ticket folds by fast-forward, a later integration round sets
+  that ticket's record's Branch line to `<batch>-merge` while the earlier batch record still says the same, so L3's
+  `grep -l "^Branch: $BR$"` finds two records where it says 'the one'; the one with the new `## Round N` is meant,
+  and the text does not say so." A lead that takes the first match launches the readers on a record whose head the
+  integrator did not move, and they pass or fail the wrong round. Closes when the integration ticket's round names
+  the record and L3 reads it from there rather than by grep, or I3 step 5 takes `Branch:` off the record it leaves.
+
 - **`lead` runs every role on the session's model.** The implementer, reviewer and auditor launch lines name no
   `--model` or effort, so a mechanical ticket costs what a subtle one does; `open.md` only advises a different
   reviewer model case by case. Closes when the launch lines take a model per role from one place, as pstack's
