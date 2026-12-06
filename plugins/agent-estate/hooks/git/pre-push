@@ -94,37 +94,55 @@ def same_commit(a: str, b: str) -> bool:
     return a.startswith(b) or b.startswith(a)
 
 
+def stakes_blocks(text: str) -> list[str]:
+    """The Stakes blocks of the record text, in order: each line whose first
+    word is Stakes, in any case, whatever wraps it (`**Stakes:**`, a leading
+    space, a bullet) and colon or not, joined with the lines below it that its
+    unclosed parenthesis wraps onto, up to the line that closes it or a blank
+    line. A block that mentions `high` is a raise: low_stakes() reads it as high,
+    and ../record-guard.py keeps their number from dropping, so the two hold
+    one set of lines."""
+    blocks = []
+    for m in re.finditer(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I):
+        block, rest = m.group(0), text[m.end():].split("\n")[1:]
+        depth = block.count("(") - block.count(")")
+        while depth > 0 and rest and rest[0].strip():
+            block += "\n" + rest[0]
+            depth += rest[0].count("(") - rest[0].count(")")
+            rest = rest[1:]
+        blocks.append(block)
+    return blocks
+
+
 def low_stakes(text: str) -> bool:
     """Whether the record text says its stakes are normal or low, which needs no audit.
 
-    A Stakes line is one whose first word is Stakes followed by a colon, in any
-    case and whatever wraps it (`**Stakes:**`, a leading space, a bullet). True
-    only when the record has a Stakes line, every one reads `Stakes: normal` or
-    `Stakes: low` optionally followed by one parenthesised reason, and nothing
-    mentions `high` on a line whose first word is Stakes, colon or not, or in a
-    reason. A reason may hold parentheses of its own and wrap onto the lines
-    below, up to the parenthesis that closes it; one that no line closes before
-    a blank line is unreadable. Anything else, a raise written below the original
-    or into it included, is taken as high: an audit skipped by a line the gate
-    misread is the failure that matters. Prose that starts with the word and
-    does not mention high is ignored."""
-    starts = re.findall(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I)
-    if any(re.search(r"\bhigh\b", line, re.I) for line in starts):
+    True only when no Stakes block (stakes_blocks()) mentions `high`, the record
+    has a block whose first word is followed by a colon, and every such block
+    reads `Stakes: normal` or `Stakes: low`, optionally followed by one
+    parenthesised reason. A reason may hold parentheses of its own and wrap onto
+    the lines below; it ends at the parenthesis that closes it, so text or a
+    second group after that, or no line closing it before a blank line, is not
+    a reason. Anything else, a raise written below the original or into it
+    included, is taken as high: an audit skipped by a line the gate misread is
+    the failure that matters. A block without the colon that does not mention
+    high is prose, and ignored."""
+    blocks = stakes_blocks(text)
+    if any(re.search(r"\bhigh\b", block, re.I) for block in blocks):
         return False
-    lines = [m for m in re.finditer(r"^(?:[^\w\n]|_)*stakes[^\w\n:]*:.*$", text, re.M | re.I)]
-    for m in lines:
-        value = re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(\(.*)?", m.group(0).rstrip(" \t\r"), re.I)
+    values = [block for block in blocks if re.match(r"(?:[^\w\n]|_)*stakes[^\w\n:]*:", block, re.I)]
+    for block in values:
+        value = re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(\(.*)?", block.rstrip(" \t\r"), re.I | re.S)
         if not value:
             return False
-        reason, rest = value.group(1) or "", text[m.end():].split("\n")[1:]
-        depth = reason.count("(") - reason.count(")")
-        while depth > 0 and rest and rest[0].strip():
-            reason += "\n" + rest[0]
-            depth += rest[0].count("(") - rest[0].count(")")
-            rest = rest[1:]
-        if depth != 0 or (reason and not reason.rstrip(" \t\r").endswith(")")) or re.search(r"\bhigh\b", reason, re.I):
+        reason, depth = value.group(1) or "", 0
+        for i, c in enumerate(reason):
+            depth += (c == "(") - (c == ")")
+            if depth == 0:
+                break
+        if reason and (depth or i != len(reason) - 1):
             return False
-    return bool(lines)
+    return bool(values)
 
 
 def receipts(path: str) -> dict[str, tuple[str, str]]:

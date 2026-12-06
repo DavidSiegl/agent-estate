@@ -120,6 +120,16 @@ class RecordGuard(unittest.TestCase):
             self.assertEqual(self.edit("high: y)", "y)", role), 2, role)
         self.assertEqual(self.edit("high: y)", "y)", "auditor"), 0)
 
+    def test_a_raise_reworded_by_the_implementer_still_wants_the_audit(self):
+        raise_ = "Stakes: normal (raised to\nhigh: y)\n"
+        for reworded in ("Stakes (raised, see\nhigh)\n", "Stakes note: (see\nhigh)\n",
+                         "Stakes: normal (raised to)\nhigh: y)\n"):
+            self.record.write_text(RECORD + raise_)
+            self.reviewed()
+            # The guard refuses the edit, or what it lets through still reads as high to the gate.
+            if self.edit(raise_, reworded, "implementer") == 0:
+                self.assertFalse(gate().low_stakes(RECORD + reworded), reworded)
+
     def test_anyone_opens_a_record_and_edits_its_other_lines(self):
         self.record.unlink()
         rc, _ = self.hook("Write", {"file_path": str(self.record), "content": RECORD}, "implementer")
