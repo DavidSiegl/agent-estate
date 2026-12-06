@@ -62,8 +62,9 @@ SID=$(cat /proc/sys/kernel/random/uuid) || exit 1
 Write `Dispatch: $BR $WT $SID` into the ticket, then launch:
 
 ```bash
-mkdir -p "$MAIN/.scratch/<feature-slug>/logs" || exit 1
-LOG=$MAIN/.scratch/<feature-slug>/logs/NN.jsonl
+LOGS=$MAIN/.scratch/<the board's directory>/logs   # The board, below
+mkdir -p "$LOGS" || exit 1
+LOG=$LOGS/$BR.jsonl
 cd "$WT" && AGENT_ESTATE_ROLE=implementer timeout -k 2m 120m \
   claude -p "/lead implement $TICKET" --session-id "$SID" \
   --output-format stream-json --verbose \
@@ -79,8 +80,9 @@ notes also explain the absolute `Edit(/…)` rule, `Agent` and `Task` both, and
 `.scratch/` is gitignored and a new worktree has none. `AGENT_ESTATE_ROLE` and
 `timeout` are there for the reasons `open.md` gives for the reviewer's; an
 implementer's limit is longer because it builds and tests. The log sits beside
-the ticket, so a lead after a `/clear` or a crash finds every run's log from
-the ticket's number alone.
+the board and is named after the run's branch, which `Dispatch:` names and no
+other run shares, so a lead after a `/clear` or a crash finds every run's log
+from its ticket.
 
 A batch's branch is made at its first dispatch, checked out in a worktree of
 its own, where L6 moves it forward. The lock keeps `trunk-based`'s cleanup
@@ -106,8 +108,8 @@ for the reviewer's: exit status 124 or 137 (the timeout), `is_error`, a usage li
   `SKILL.md`'s Rounds) and resume the implementer. If only the user can, ask
   them; the other tickets keep running meanwhile.
 - **A record is open**, the one `grep -l "^Branch: $BR\$" "$MAIN"/.scratch/reviews/*.md`
-  finds, with `Base:` filled in (for an integrator, a new `## Round N` on the
-  batch's record its ticket names): launch the
+  finds (an integrator sets the batch's record's `Branch:` to its own), with
+  `Base:` filled in and a new `## Round N` where it is not round 1: launch the
   reviewer, and the auditor when an audit is due (`cross-review`'s "Security
   audit" says when), with
   `cross-review`'s Role 1 lines (`open.md`), `ROOT` being the worktree and
@@ -137,7 +139,8 @@ that holds:
 - **A run failed**, or its sha is not the head you launched it on (`Head:` for
   the reviewer, `Audit:`'s sha for the auditor): relaunch that run alone.
 - **Either says `blocked`**: to the user, with the reason the record gives.
-- **Either says `findings`**: resume the implementer with
+- **Either says `findings`**: resume the run whose `Dispatch:` names the
+  record's `Branch:` (the integrator, for an integration round) with
   `/lead adjudicate <record>`; it adjudicates the reviewer's and the auditor's
   findings together.
 - **`Verdict: pass`, and `Audit: pass` for the same sha where an audit is due**:
@@ -189,7 +192,9 @@ holds, and the sighting goes under the ticket's `## Comments`.
   ```
 
   An accepted head that is not a fast-forward waits, unfolded, for the batch's
-  integration (below); it is not resumed and reviewed on its own.
+  integration (below); it is not resumed and reviewed on its own. So does
+  every accepted head while an integration of its batch is dispatched and not
+  yet folded: a fold then would leave the integration behind the batch.
 - One does not: `Accepted: no — see Comments`, the failing criterion and what
   was observed under `## Comments`, `Status: ready-for-agent`, and resume the
   implementer with the ticket path. A criterion that fails after a passing
@@ -205,7 +210,8 @@ Tickets of one wave all branch from the same batch head, so after the first
 fold the rest are not fast-forwards; and the default branch moves on while a
 batch is built. One integrator brings all of it in at once, as a single review
 round on the **batch's record**, the record whose `Head:` is the batch
-branch's head (one always is: the branch only ever moves to a passed head).
+branch's head when the integration starts (one always is: the branch only
+ever moves to a passed head).
 Integrate when any of these holds:
 
 - every ticket whose `Batch:` names the batch is accepted, and one waits
@@ -216,31 +222,50 @@ Integrate when any of these holds:
   `git -C "$BWT" merge-base --is-ancestor origin/HEAD HEAD` exits 1 (any other
   status but 0 is git's error: stop and report it).
 
-1. **Write the integration ticket**, `.scratch/<feature-slug>/batches/<batch>.md`,
-   in the shape of `templates/ticket.md`; `batches/` keeps it out of the
-   frontier and the tracker's sync. Under `## What`: the accepted head of each
-   unfolded ticket, in the order to merge, then `origin/HEAD`; the batch's
-   record by path; and what the repo asks of each pull request beyond the
-   tickets (a version raise, release notes), done once here for the batch.
-   Under `## Acceptance`: A1, every listed sha is an ancestor of the head
-   (`for c in <shas>; do git merge-base --is-ancestor $c HEAD || echo missing $c; done`
-   prints nothing); then a check for each of those chores; then every `A<n>`
-   of the batch's tickets, named by ticket (`03: A1–A4`), since what two
-   tickets break together without conflicting shows only at the merged head.
-   Its `Security audit:` is `yes` when any merged ticket's is.
+1. **Write the integration ticket**, `batches/<batch>.md` in the board's
+   directory, in the shape of `templates/ticket.md`; `batches/` keeps it out
+   of the frontier and the tracker's sync. Under `## What`: the batch head it
+   starts from, then, as full shas, the accepted head of each unfolded ticket
+   in the order to merge, and last what `origin/HEAD` resolves to after
+   `git -C "$MAIN" fetch -q origin` (a sha, since every later fetch moves the
+   ref); the batch's record by path; and what the repo asks of each pull
+   request beyond the tickets (a version raise, release notes), done once here
+   for the batch. Under `## Acceptance`: A1, the head merges in the listed
+   shas and nothing else, each as a merge the readers read as its resolution
+   (`cross-review`, Rounds). With `START` the batch head and `SHAS` the listed
+   shas, this prints nothing:
+
+   ```bash
+   for c in $SHAS; do git merge-base --is-ancestor "$c" HEAD || echo "missing $c"; done
+   for m in $(git rev-list --first-parent --merges "$START..HEAD"); do
+     git rev-parse -q --verify "$m^3" >/dev/null && echo "octopus $m"
+     case " $SHAS " in *" $(git rev-parse "$m^2") "*) ;; *) echo "unlisted $m" ;; esac
+   done
+   ```
+
+   Then a check for each of those chores; then every `A<n>` of the batch's
+   tickets, named by ticket (`03: A1–A4`), since what two tickets break
+   together without conflicting shows only at the merged head. Its
+   `Security audit:` is `yes` when any merged ticket's audit was due on its
+   record (`cross-review`, "Security audit": its `Security audit: yes`, a
+   `Stakes:` line mentioning `high`, or an `Audit:` line), so the round that
+   resolves its conflicts is audited as its own rounds were.
 2. **Dispatch it** as L2 does a ticket, with `BR=<batch>-merge` branched from
-   the batch branch and `/lead integrate <integration ticket path>` in place of
+   the batch head it names and `/lead integrate <integration ticket path>` in place of
    `/lead implement <ticket path>` (in pi, `/skill:lead integrate`). It exits
    as an implementer does (L3), with a round on the batch's record, whose
    readers read only what the merges decided and the chores (`cross-review`,
    Rounds).
-3. **Accept it** as any ticket, then fold it: its head is always a
-   fast-forward of the batch branch. The tickets it merged are now on it.
+3. **Accept it** as any ticket, then fold it: nothing folds meanwhile (above),
+   so its head is a fast-forward of the batch branch. The tickets it merged are
+   now on it; heads accepted meanwhile go to the next integration.
 
 A later need on the same batch (the default branch moved again before it
-ships, a hook refused its push) is a round of the same integration: append
-`## Round N` to the integration ticket saying what to merge or fix, and resume
-the integrator. A batch that needed no integration gets its ticket then.
+ships, a hook refused its push, accepted heads waiting) is a round of the same
+integration: append `## Round N` to the integration ticket listing what the
+first step lists, for the batch head now and the batch's record now (another
+record if a ticket folded since), and resume the integrator. A batch that
+needed no integration gets its ticket then.
 
 ### Shipping a batch
 
@@ -263,7 +288,8 @@ remove it and its branch.
 
 ## The board
 
-`.scratch/<feature-slug>/board.md`, written by the lead alone, holds what no
+`board.md` in the board's directory (end of this section), written by the
+lead alone, holds what no
 ticket can: the batches in ship order and what each waits on (another batch, a
 pull request of another session's that must merge first), the run limit when it
 is not L2's three and why, and one dated line for each change no ticket's lines
@@ -272,8 +298,9 @@ the user. Write each line as the change happens, not at the end of a turn: the
 board is what a lead after a `/clear` or a handover reads first. Where it and a
 ticket disagree, the ticket is right and the board is corrected. A lead whose
 tickets come from several features keeps its board, logs and integration
-tickets under a directory of its own, `.scratch/lead-<date>/`, in place of
-`<feature-slug>`.
+tickets under a directory of its own, `.scratch/lead-<date>/`; one with a
+single feature keeps them in `.scratch/<feature-slug>/`. That is the board's
+directory, wherever these steps name it.
 
 ## Keeping the user informed
 
@@ -305,7 +332,7 @@ from L3's "Neither".
 After a `/clear`, the state is on disk: read the board, then check it against
 each ticket's and integration ticket's `Status:`, `Batch:`, `Dispatch:` and
 `Accepted:`, whether its accepted sha is on its batch branch or that batch's
-pull request merged, the records they name, and the logs under
-`.scratch/<feature-slug>/logs/` and `.scratch/reviews/logs/`. Check `ps` for
+pull request merged, the records they name, and the logs under the board's
+`logs/` and `.scratch/reviews/logs/`. Check `ps` for
 implementer, integrator, reviewer and auditor runs still going before
 relaunching any.

@@ -175,7 +175,8 @@ the head under review, which is a run judged failed and being rerun
 `Audit:` themselves, which a record from before receipts carries unguarded and
 `review.md` step 1 sets back. Where no receipt counts (that reader has not
 given a findings or pass verdict on this record since receipts began), it reads
-the whole branch, `<Base>..<new HEAD sha>`.
+the whole branch, `<Base>..<new HEAD sha>`, walked as below where it merges in
+reviewed branches.
 
 **A later round reviews the fix, not the branch again.** The reviewer checks
 that each disposition holds at the new head, then reviews the diff since its
@@ -185,21 +186,23 @@ table allows for later rounds. Anything below that bar, or in code the fix did
 not touch, goes under "Raised and not recorded" with one line each. Which passes
 to re-run is the reviewer's call, not the author of the fix's.
 
-**A round that merges in reviewed branches reviews the resolutions.** When this
-reader's own previous sha (above), not the other reader's, is on the new head's
-first-parent chain (`git rev-list --first-parent <new HEAD sha>` lists it), the
-reader walks that chain from there,
-`git rev-list --first-parent --reverse <previous sha>..<new HEAD sha>`, instead
-of reading the range, which would hold the merged branches' already-reviewed
-changes. A commit on it that merges exactly two parents (`<sha>^3` does not
-resolve), the second an ancestor of `origin/<default>` or the `Head:` of a
-passed record (a `lead` ticket's accepted head), is read as what the merge
-itself decided, `git show --remerge-diff <sha>`; every other commit on it as
-its change from its first parent, `git diff <sha>^1 <sha>`, which for a merge
-failing that test holds everything it brought in. A reader with no previous
-sha, or one off the chain, may have a commit it never read behind the head, and
-reads its range as in any other round. A clean merge shows nothing; the reader
-checks that and passes it.
+**A range that merges in reviewed branches is read as their resolutions.** A
+reader's start is its own previous sha (above), not the other reader's, or
+`Base:` when it has none. A **reviewed merge** is a commit that merges exactly
+two parents (`<sha>^3` does not resolve), the second an ancestor of
+`origin/<default>` or the `Head:` of a record the gate counts for that sha:
+`Verdict: pass` with the reviewer's receipt and, where that record's audit is
+due, `Audit: pass` for the same sha with the auditor's (The gate). When the
+start is on the new head's first-parent chain
+(`git rev-list --first-parent <new HEAD sha>` lists it) and that chain from
+the start (`git rev-list --first-parent --reverse <start>..<new HEAD sha>`)
+holds a reviewed merge, the reader walks it instead of reading the range,
+which would hold the merged branches' already-reviewed changes: each reviewed
+merge as what the merge itself decided, `git show --remerge-diff <sha>`, and
+each run of other commits between them as one range, `git diff <first>^1
+<last>`, which for a merge that is not a reviewed one holds everything it
+brought in. Otherwise it reads the range as in any other round. A clean merge
+shows nothing; the reader checks that and passes it.
 What the two sides break together without conflicting is for the tests and
 acceptance run at the new head to catch, not for reading.
 
