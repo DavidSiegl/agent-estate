@@ -115,6 +115,19 @@ check 1 "$R" origin b:no-stakes
 printf 'Stakes: Low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:low-capital
 g -C "$R" push -q origin :low-capital
+# A reason may hold parentheses of its own, and wrap onto the next line.
+printf 'Stakes: low (merges, each passed by its own record (468, 471))\nHead: %s\nVerdict: pass\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:reason-nested
+g -C "$R" push -q origin :reason-nested
+printf 'Stakes: normal (a reason long enough\nto wrap)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:reason-wrapped
+g -C "$R" push -q origin :reason-wrapped
+# A raise in a wrapped reason's next line still wants the audit, and so does a reason never closed.
+printf 'Stakes: normal (raised to\nhigh: x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-wrapped
+printf 'Stakes: normal (x\n\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:reason-unclosed
 # Every Stakes line counts: a later raise, a combined or a run-on value all want the audit.
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n## Round 2\n\nStakes: high (raised)\n' "$B" \
     > "$T/repo/.scratch/reviews/02-b.md"

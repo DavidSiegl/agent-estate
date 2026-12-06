@@ -125,10 +125,20 @@ def owned_lines(text: str, keys) -> list[str]:
 
 
 def high_stakes_lines(text: str) -> list[str]:
-    """The lines of text that git/pre-push's low_stakes() reads as Stakes lines
-    mentioning high: first word Stakes, in any case and wrapping."""
-    return [line for line in re.findall(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I)
-            if re.search(r"\bhigh\b", line, re.I)]
+    """The Stakes lines of text that git/pre-push's low_stakes() reads as
+    mentioning high: first word Stakes, in any case and wrapping, each with the
+    lines below it that its unclosed parenthesis wraps onto, up to a blank line."""
+    found = []
+    for m in re.finditer(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I):
+        line, rest = m.group(0), text[m.end():].split("\n")[1:]
+        depth = line.count("(") - line.count(")")
+        while depth > 0 and rest and rest[0].strip():
+            line += "\n" + rest[0]
+            depth += rest[0].count("(") - rest[0].count(")")
+            rest = rest[1:]
+        if re.search(r"\bhigh\b", line, re.I):
+            found.append(line)
+    return found
 
 
 def unreviewed(line: str) -> bool:

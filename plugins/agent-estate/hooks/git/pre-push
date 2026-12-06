@@ -100,17 +100,31 @@ def low_stakes(text: str) -> bool:
     A Stakes line is one whose first word is Stakes followed by a colon, in any
     case and whatever wraps it (`**Stakes:**`, a leading space, a bullet). True
     only when the record has a Stakes line, every one reads `Stakes: normal` or
-    `Stakes: low` optionally followed by one parenthesised reason, and no line
-    whose first word is Stakes, colon or not, mentions `high`. Anything else, a
-    raise written below the original or into it included, is taken as high: an
-    audit skipped by a line the gate misread is the failure that matters. Prose
-    that starts with the word and does not mention high is ignored."""
+    `Stakes: low` optionally followed by one parenthesised reason, and nothing
+    mentions `high` on a line whose first word is Stakes, colon or not, or in a
+    reason. A reason may hold parentheses of its own and wrap onto the lines
+    below, up to the parenthesis that closes it; one that no line closes before
+    a blank line is unreadable. Anything else, a raise written below the original
+    or into it included, is taken as high: an audit skipped by a line the gate
+    misread is the failure that matters. Prose that starts with the word and
+    does not mention high is ignored."""
     starts = re.findall(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I)
-    lines = [line for line in starts if re.match(r"(?:[^\w\n]|_)*stakes[^\w\n:]*:", line, re.I)]
-    return (bool(lines)
-            and all(re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(?:\([^()\n]*\))?[ \t\r]*", line, re.I)
-                    for line in lines)
-            and not any(re.search(r"\bhigh\b", line, re.I) for line in starts))
+    if any(re.search(r"\bhigh\b", line, re.I) for line in starts):
+        return False
+    lines = [m for m in re.finditer(r"^(?:[^\w\n]|_)*stakes[^\w\n:]*:.*$", text, re.M | re.I)]
+    for m in lines:
+        value = re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(\(.*)?", m.group(0).rstrip(" \t\r"), re.I)
+        if not value:
+            return False
+        reason, rest = value.group(1) or "", text[m.end():].split("\n")[1:]
+        depth = reason.count("(") - reason.count(")")
+        while depth > 0 and rest and rest[0].strip():
+            reason += "\n" + rest[0]
+            depth += rest[0].count("(") - rest[0].count(")")
+            rest = rest[1:]
+        if depth != 0 or (reason and not reason.rstrip(" \t\r").endswith(")")) or re.search(r"\bhigh\b", reason, re.I):
+            return False
+    return bool(lines)
 
 
 def receipts(path: str) -> dict[str, tuple[str, str]]:

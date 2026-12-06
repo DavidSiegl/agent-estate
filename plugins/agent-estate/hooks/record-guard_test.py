@@ -113,6 +113,13 @@ class RecordGuard(unittest.TestCase):
         self.assertEqual(self.edit("high (raised: y)", "high (raised: y, z)"), 0)
         self.assertEqual(self.edit("Stakes: high (raised: y, z)\n", "", "reviewer"), 0)
 
+    def test_a_raise_in_a_wrapped_reason_stays_with_the_reviewer_and_auditor(self):
+        self.record.write_text(RECORD + "Stakes: normal (raised to\nhigh: y)\n")
+        self.reviewed()
+        for role in ("", "implementer"):
+            self.assertEqual(self.edit("high: y)", "y)", role), 2, role)
+        self.assertEqual(self.edit("high: y)", "y)", "auditor"), 0)
+
     def test_anyone_opens_a_record_and_edits_its_other_lines(self):
         self.record.unlink()
         rc, _ = self.hook("Write", {"file_path": str(self.record), "content": RECORD}, "implementer")
