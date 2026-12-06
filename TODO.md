@@ -8,6 +8,13 @@
   opt-in is a setting the session does not write (a git config key, as `agent.trunkBased` is) and the gate refuses
   a push from an opted-in repo whose records directory is gone. From review 29's audit, S6.
 
+- **A Stakes line written as an ordered list item is no Stakes line.** Review 31, round 3, raised and not
+  recorded: "A Stakes line written as an ordered list item (`1. Stakes: high (raised: y)`) does not start with the
+  word Stakes as `(?:[^\w\n]|_)*stakes\b` reads it, so neither the gate nor the guard sees the raise." The gate's
+  `stakes_blocks()` (`hooks/git/pre-push`) skips only non-word characters before the word, and a digit is not one,
+  so a reviewer's raise written that way neither makes the audit due nor stays with the reviewer. Closes when a leading
+  list marker, numbered or not, is skipped like a bullet, with a gate test for `1. Stakes: high`.
+
 - **With `ci: jenkins` and `automerge`, a draft marked ready waits for its next push.** The template's
   `automerge.yml` runs on a `status` event, and marking a draft ready makes Jenkins post none, so the pull request
   the README has an agent open as a draft (a Python gate's findings to weigh, or one kept for a human) does not
