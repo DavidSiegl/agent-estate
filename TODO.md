@@ -2,6 +2,12 @@
 
 ## Open issues
 
+- **A pi lead does not notice its package updated mid-run.** `lead.md`'s L2 checks before each launch that the
+  installed agent-estate is the copy whose launch lines the lead follows, with `claude plugin list`; pi installs the
+  package on its own, so `pi.md` skips the check, and a launch there can follow lines the version it loads has
+  changed. Review 32, F2. Closes when `pi.md` names how pi reports its installed package's path and runs the same
+  comparison.
+
 - **The gate's opt-in lives in the tree the gated session controls.** A repo is gated only while
   `.scratch/reviews/` exists in its main checkout, so a `mv` or `rm -r` of that directory, which no hook refuses,
   turns the gate off for every push without a word; a chmod on it now refuses instead (review 29). Closes when the

@@ -1,6 +1,6 @@
 ---
 name: open-tickets
-description: List a repo's open tickets, show them to the user grouped and ranked, and ask which to implement — then hand each chosen one to `ticket-generic`. Use when asked what tickets are open, what is left to do in a repo, or to pick the next ticket(s) to work on; also for a GitHub repo's open issues when it has no `.scratch/` tracker.
+description: List a repo's open tickets, show them to the user grouped and ranked, and ask which to implement — then hand two or more chosen ones to `lead`, or each to `ticket-generic`. Use when asked what tickets are open, what is left to do in a repo, or to pick the next ticket(s) to work on; also for a GitHub repo's open issues when it has no `.scratch/` tracker.
 ---
 
 # Open tickets: list, ask, implement
@@ -96,6 +96,14 @@ What a choice means:
 - **"Nothing for now"**: stop.
 
 ## 5 — Implement the chosen ones
+
+**Two or more chosen `.scratch/` tickets that are `takeable` go to `lead`**,
+unless `lead`'s "When it earns its cost" says they are cheaper done in place.
+Say so to the user in one line, then load `lead` and hand it the chosen tickets'
+paths: it builds them in parallel, each reviewed and accepted, and ships them as
+one pull request per batch. Its L1 says how it takes tickets already written.
+The rest of this step is for a single ticket, GitHub issues, the tickets `lead`
+leaves in place, and a user who asks for them here.
 
 One at a time, in the order the user gave. Each one goes through
 `ticket-generic`, from claiming to recording, with its own commit. Before
