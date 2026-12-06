@@ -17,7 +17,9 @@ Bitbucket. A ticket is a file; its triage state is a line inside it.
 │   ├── issues/
 │   │   ├── 01-<slug>.md       one file per ticket, numbered from 01
 │   │   └── 02-<slug>.md
-│   └── logs/                  a lead's implementer runs' output, NN.jsonl per ticket
+│   ├── board.md               a lead's batches, ship order and dated log
+│   ├── batches/               a lead's integration tickets, one per batch
+│   └── logs/                  a lead's runs' output, <branch>.jsonl per run
 └── reviews/                   present only where the review gate is on
     ├── 01-<branch-slug>.md    one file per branch under review
     ├── receipts/              written by the record-guard hook alone

@@ -45,3 +45,40 @@ decide it: you are the party that benefits from that answer.
 
 Commit the fixes, append `## Round N` to the record as `cross-review` says, and
 stop. The lead rules on anything `escalated` and launches the next round.
+
+## I3 — integrate a batch (the integrator)
+
+Given `integrate <integration ticket path>`, you bring a batch's accepted
+tickets and the default branch onto one head, in a worktree the lead made on
+`<batch>-merge` from the batch branch. The tickets' own changes passed their
+records; your work is what joining them decides.
+
+1. **Challenge** as in I1: every sha the ticket lists resolves, the record it
+   names has `Head:` at the batch head it names, and each chore it asks is one
+   the repo defines. Then claim it. In a later round, first
+   `git merge --ff-only <that batch head>`: the batch has only moved forward
+   from your last head, by your fold and any after it.
+2. **Merge**, in the order listed, each sha the ticket lists, the default
+   branch's last: merges only, never a rebase or cherry-pick, so every accepted sha stays an
+   ancestor and each merge reads as its resolution (`cross-review`, Rounds).
+   A conflict keeps what both sides keep. One you cannot resolve without
+   changing what a ticket's criteria say goes to the lead as a `needs-info`:
+   stop there.
+3. **Do the chores** the ticket lists (a version raise), each in a commit of
+   its own.
+4. **Run every criterion** of the integration ticket at the head, and say
+   under its `## Comments` what each showed, and for each conflict what you
+   kept.
+5. **Append `## Round N`** to the batch's record, as `cross-review` says,
+   naming the merges and the chores. Set its `Branch:` to yours and its
+   `Tickets:` to the integration ticket, so the lead finds the round's run and
+   the readers the ticket it answers to. When the ticket says
+   `Security audit: yes` and the record has no `Audit:` line, add
+   `Audit: requested`; when a merged ticket's record has a `Stakes:` line
+   mentioning `high` and this one has none, add
+   `Stakes: high (merges <ticket>, high on its record)` under its own. Then
+   stop: the lead launches the readers, and you do not push.
+
+A `## Round N` the lead appends to the integration ticket later (the default
+branch moved again, a hook refused the push) is the same steps for what it
+names.
