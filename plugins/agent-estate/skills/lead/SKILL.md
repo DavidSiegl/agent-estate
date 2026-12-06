@@ -9,9 +9,10 @@ The session the user talks to is the **lead**. It holds the request, the spec
 and every decision, and it writes no code. Each ticket is built by a headless
 implementer session in a worktree of its own, reviewed by `cross-review`'s
 reviewer (and auditor), and accepted by the lead running the ticket's criteria.
-Accepted tickets fold onto their batch branch, and each batch goes out as one
-pull request, so CI builds once per batch rather than once per ticket
-(`trunk-based`, "The branch lifecycle").
+Accepted tickets join their batch branch, by fast-forward or through one
+integration per batch, and each batch goes out as one pull request, so CI
+builds once per batch rather than once per ticket (`trunk-based`, "The branch
+lifecycle").
 
 Separate sessions close three gaps a single one leaves:
 
@@ -30,14 +31,15 @@ lead reads *states*, not work, so it lasts the whole feature.
 | Role | Runs as | Produces | Validates | May write |
 |---|---|---|---|---|
 | **Lead** (L) | the user's session, in the main checkout | spec, tickets, `## Acceptance`, `Batch:`, `Dispatch:`, rulings, `Accepted:`, a batch's pull request | the spec, with the user; behaviour, by running the criteria | `.scratch/<slug>/`, `Ruling (L):` lines on a review record, and batch branches: making, fast-forwarding and pushing them — never code |
-| **Implementer** (I) | `claude -p`, one per ticket, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's lines `cross-review` Role 1 (`open.md`) fills in |
+| **Implementer** (I) | `claude -p`, one per ticket and one per batch integration, in its worktree | code, tests, the record's facts | the spec, by challenging it before building | its worktree; the ticket's `Status`, `## Challenge`, `## Comments`; the record's lines `cross-review` Role 1 (`open.md`) fills in |
 | **Reviewer** (R) | `claude -p`, `cross-review` Role 2 (`review.md`) | findings, `Head:`, `Verdict:` | the diff, against the ticket | `.scratch/reviews/**` |
 | **Auditor** (A) | `claude -p`, `cross-review`'s auditor (`audit.md`) | `S` findings, `Audit:` | the diff, for what it lets an attacker do | `.scratch/reviews/**` |
 
 ## Which role you are
 
-- **Given `implement <ticket path>` or `adjudicate <record path>`**, you are
-  the implementer: read `implement.md`, beside this file.
+- **Given `implement <ticket path>`, `adjudicate <record path>` or
+  `integrate <integration ticket path>`**, you are the implementer: read
+  `implement.md`, beside this file.
 - **Otherwise you are the lead**: read `lead.md`, and `pi.md` when you
   dispatch from pi.
 
@@ -119,7 +121,7 @@ changing one is a round (below).
 - Every `escalated` finding has a `Ruling (L):` that cites a line.
 - `Accepted: yes` names the same head sha, written by L from running the
   criteria, not from the diff or the implementer's report, and that sha is
-  folded onto the ticket's batch branch.
+  on the ticket's batch branch, folded or integrated (`lead.md`, L6).
 - No role wrote a line that belongs to another. The `record-guard` hook
   refuses that through the editing tools, and the gate counts a verdict only
   with the receipt its reviewer left (`cross-review`, "Why a record"). A line

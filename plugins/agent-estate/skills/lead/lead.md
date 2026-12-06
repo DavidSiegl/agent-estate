@@ -22,12 +22,19 @@ the repo does not make on its own.
 ## L2 — dispatch the frontier
 
 The frontier is every ticket that is `ready-for-agent`, has `Dispatch: none`,
-whose `Blocked by:` tickets in its own batch are all `Accepted: yes` and
-folded (L6), and whose batch waits on no batch still unmerged
+whose `Blocked by:` tickets in its own batch are all `Accepted: yes` and on
+the batch branch (L6), and whose batch waits on no batch still unmerged
 (`gh pr list --head <batch> --state merged` shows a merged one after its
-branch is gone). Run up to **three implementers at once** unless the user
-named another number. Tickets whose tests share a resource (a port, a database,
+branch is gone). Tickets whose tests share a resource (a port, a database,
 a host) do not run together: dispatch the second when the first is accepted.
+
+Keep at most **three runs** going at once unless the user named another
+number, counting implementers, integrators, reviewers and auditors alike:
+each builds or runs tests. Before each launch, compare the machine's load (the
+first field of `/proc/loadavg`) with `nproc`; above it, launch nothing until
+one of your runs exits, or, with none running, until a background wait on the
+load ends. Other sessions' runs load the same cores, and a test that times out
+under load fails acceptance for no fault of the change.
 
 For each ticket, from the main checkout:
 
@@ -76,7 +83,7 @@ the ticket, so a lead after a `/clear` or a crash finds every run's log from
 the ticket's number alone.
 
 A batch's branch is made at its first dispatch, checked out in a worktree of
-its own where L6 folds tickets onto it. The lock keeps `trunk-based`'s cleanup
+its own, where L6 moves it forward. The lock keeps `trunk-based`'s cleanup
 from removing that worktree, and with it the branch, while the branch still has
 nothing of its own, and its reason, `lead batch <name>`, is how a later
 dispatch tells the batch's worktree from anyone else's at that path. A path
@@ -99,7 +106,8 @@ for the reviewer's: exit status 124 or 137 (the timeout), `is_error`, a usage li
   `SKILL.md`'s Rounds) and resume the implementer. If only the user can, ask
   them; the other tickets keep running meanwhile.
 - **A record is open**, the one `grep -l "^Branch: $BR\$" "$MAIN"/.scratch/reviews/*.md`
-  finds, with `Base:` filled in: launch the
+  finds, with `Base:` filled in (for an integrator, a new `## Round N` on the
+  batch's record its ticket names): launch the
   reviewer, and the auditor when an audit is due (`cross-review`'s "Security
   audit" says when), with
   `cross-review`'s Role 1 lines (`open.md`), `ROOT` being the worktree and
@@ -154,32 +162,34 @@ Write the ruling on the record finding as `Ruling (L): …` and under the
 ticket's `## Comments`. A ruling that cannot point at a line means the spec is
 ambiguous, and the fix is to the spec.
 
-## L6 — accept
+## L6 — accept, integrate, ship
 
 Run every `A<n>` in the worktree at the reviewed head, before reading anything
 of the change: its own `Check:` command or `Observe:` step, as a black box. The
 implementer's tests and `## Comments` are its claim of verification, which this
-checks; passing them is not evidence that a criterion holds.
+checks; passing them is not evidence that a criterion holds. A check several
+criteria share runs once. One that times out while the machine is loaded runs
+again alone before it counts as failing; if it then passes, the criterion
+holds, and the sighting goes under the ticket's `## Comments`.
 
-- Every criterion holds: `Accepted: yes (<head sha>, <date>)`, then fold the
-  ticket onto its batch branch by moving that branch to the accepted head, as a
-  fast-forward only, so the batch's head is always a commit a record passed and
-  the review gate lets it through:
+- Every criterion holds: `Accepted: yes (<head sha>, <date>)`. When the
+  accepted head is a fast-forward of the batch branch (the first ticket of a
+  wave, or one dispatched after the last move), fold it: move the branch to
+  it, so the batch's head is always a commit a record passed and the review
+  gate lets it through:
 
   ```bash
   SHA=<the accepted head sha>
   git -C "$BWT" merge-base --is-ancestor HEAD "$SHA"
   case $? in
     0) git -C "$BWT" merge -q --ff-only "$SHA" || exit 1 ;;
-    1) echo "not a fast-forward" ;;
+    1) echo "not a fast-forward: waits for the integration" ;;
     *) exit 1 ;;  # git's own error, on stderr
   esac
   ```
 
-  Not a fast-forward means another ticket was folded in since this one
-  started. Resume the implementer to merge `$BATCH` into its branch and
-  commit; that is a review round, which `cross-review`'s Rounds limits to what
-  the merge resolved. Then accept again at the new head, and fold.
+  An accepted head that is not a fast-forward waits, unfolded, for the batch's
+  integration (below); it is not resumed and reviewed on its own.
 - One does not: `Accepted: no — see Comments`, the failing criterion and what
   was observed under `## Comments`, `Status: ready-for-agent`, and resume the
   implementer with the ticket path. A criterion that fails after a passing
@@ -189,29 +199,81 @@ checks; passing them is not evidence that a criterion holds.
   spec line the two of you read differently, which another unattended round
   does not settle.
 
-Once every ticket whose `Batch:` names that batch is folded, ship it:
+### Integrating a batch
 
-1. **Catch up.** After `git -C "$MAIN" fetch -q origin`, run
-   `git -C "$BWT" merge-base --is-ancestor origin/HEAD HEAD`. Status 1 means
-   the default branch moved on since the batch began: resume the implementer
-   of the last ticket folded, whose branch is the batch's head, to merge
-   `origin/HEAD` into it (a merge, not `trunk-based`'s rebase, though the
-   branch is unpushed: a rebase would void the shas the records passed), a
-   review round as above, then accept and fold again. Any other status but 0
-   is git's error: stop and report it.
-2. **Push and open the pull request**, `git -C "$BWT" push -u origin "$BATCH"`,
+Tickets of one wave all branch from the same batch head, so after the first
+fold the rest are not fast-forwards; and the default branch moves on while a
+batch is built. One integrator brings all of it in at once, as a single review
+round on the **batch's record**, the record whose `Head:` is the batch
+branch's head (one always is: the branch only ever moves to a passed head).
+Integrate when any of these holds:
+
+- every ticket whose `Batch:` names the batch is accepted, and one waits
+  unfolded;
+- a ticket ready to dispatch is blocked by an accepted one still unfolded;
+- the batch is about to ship and the default branch moved on: after
+  `git -C "$MAIN" fetch -q origin`,
+  `git -C "$BWT" merge-base --is-ancestor origin/HEAD HEAD` exits 1 (any other
+  status but 0 is git's error: stop and report it).
+
+1. **Write the integration ticket**, `.scratch/<feature-slug>/batches/<batch>.md`,
+   in the shape of `templates/ticket.md`; `batches/` keeps it out of the
+   frontier and the tracker's sync. Under `## What`: the accepted head of each
+   unfolded ticket, in the order to merge, then `origin/HEAD`; the batch's
+   record by path; and what the repo asks of each pull request beyond the
+   tickets (a version raise, release notes), done once here for the batch.
+   Under `## Acceptance`: A1, every listed sha is an ancestor of the head
+   (`for c in <shas>; do git merge-base --is-ancestor $c HEAD || echo missing $c; done`
+   prints nothing); then a check for each of those chores; then every `A<n>`
+   of the batch's tickets, named by ticket (`03: A1–A4`), since what two
+   tickets break together without conflicting shows only at the merged head.
+   Its `Security audit:` is `yes` when any merged ticket's is.
+2. **Dispatch it** as L2 does a ticket, with `BR=<batch>-merge` branched from
+   the batch branch and `/lead integrate <integration ticket path>` in place of
+   `/lead implement <ticket path>` (in pi, `/skill:lead integrate`). It exits
+   as an implementer does (L3), with a round on the batch's record, whose
+   readers read only what the merges decided and the chores (`cross-review`,
+   Rounds).
+3. **Accept it** as any ticket, then fold it: its head is always a
+   fast-forward of the batch branch. The tickets it merged are now on it.
+
+A later need on the same batch (the default branch moved again before it
+ships, a hook refused its push) is a round of the same integration: append
+`## Round N` to the integration ticket saying what to merge or fix, and resume
+the integrator. A batch that needed no integration gets its ticket then.
+
+### Shipping a batch
+
+Once every ticket whose `Batch:` names the batch is on its branch and the
+branch holds `origin/HEAD` (integrating first where it does not):
+
+1. **Push and open the pull request**, `git -C "$BWT" push -u origin "$BATCH"`,
    then `gh pr create --head "$BATCH"` the way the repo does, naming each
    ticket in it; a `security-audits/` ticket by its number alone, never its
    title (`security-audit`, Unfixed findings stay out of what you push).
-3. **A hook that refuses it** for something missing from the change (the
-   README, a version) is for that same implementer to fix: a review round,
-   then accept, fold, push and open it again.
+2. **A hook that refuses it** for something missing from the change (the
+   README, a version) is an integration round, then accept, fold, push and
+   open it again.
 
 The batches that wait on it are dispatched once it merges. In a repo with
 auto-merge, watch it with `gh pr checks <n> --watch` in the background; in one
 without, tell the user it is ready to merge. Once it has merged, unlock the
 batch worktree, `git -C "$MAIN" worktree unlock "$BWT"`, so the cleanup can
 remove it and its branch.
+
+## The board
+
+`.scratch/<feature-slug>/board.md`, written by the lead alone, holds what no
+ticket can: the batches in ship order and what each waits on (another batch, a
+pull request of another session's that must merge first), the run limit when it
+is not L2's three and why, and one dated line for each change no ticket's lines
+show: a pull request opened or merged, an integration round started, a wait on
+the user. Write each line as the change happens, not at the end of a turn: the
+board is what a lead after a `/clear` or a handover reads first. Where it and a
+ticket disagree, the ticket is right and the board is corrected. A lead whose
+tickets come from several features keeps its board, logs and integration
+tickets under a directory of its own, `.scratch/lead-<date>/`, in place of
+`<feature-slug>`.
 
 ## Keeping the user informed
 
@@ -240,8 +302,10 @@ keeps the pattern from matching the shell that runs pkill). Each
 keeps its commits and its worktree; when the user lets you go on, resume each
 from L3's "Neither".
 
-After a `/clear`, the state is on disk: each ticket's `Status:`, `Batch:`,
-`Dispatch:` and `Accepted:`, whether its accepted sha is on its batch branch
-or that batch's pull request merged, the records they name, and the logs
-under `.scratch/<feature-slug>/logs/` and `.scratch/reviews/logs/`. Rebuild the board from those, and check `ps` for
-implementer, reviewer and auditor runs still going before relaunching any.
+After a `/clear`, the state is on disk: read the board, then check it against
+each ticket's and integration ticket's `Status:`, `Batch:`, `Dispatch:` and
+`Accepted:`, whether its accepted sha is on its batch branch or that batch's
+pull request merged, the records they name, and the logs under
+`.scratch/<feature-slug>/logs/` and `.scratch/reviews/logs/`. Check `ps` for
+implementer, integrator, reviewer and auditor runs still going before
+relaunching any.

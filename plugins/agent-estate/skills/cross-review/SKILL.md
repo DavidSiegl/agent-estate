@@ -185,16 +185,21 @@ table allows for later rounds. Anything below that bar, or in code the fix did
 not touch, goes under "Raised and not recorded" with one line each. Which passes
 to re-run is the reviewer's call, not the author of the fix's.
 
-**A round that only merges in a reviewed branch reviews the resolution.** When
-the new head is a merge of exactly two parents (`<merge sha>^3` does not
-resolve), whose first parent is this reader's own previous sha (above), not the
-other reader's, and whose second is an ancestor of `origin/<default>` or the
-`Head:` of a passed record (`lead`'s batch branch), the reader reads only what
-the merge itself decided, `git show --remerge-diff <merge sha>`, instead of the
-range, which would hold the other branch's already-reviewed changes. Each reader
-checks all three first: when any fails, or this reader has no previous sha, a
-commit this reader never read may sit behind the merge, and it reads its range
-as in any other round. A clean merge shows nothing; they check that and pass it.
+**A round that merges in reviewed branches reviews the resolutions.** When this
+reader's own previous sha (above), not the other reader's, is on the new head's
+first-parent chain (`git rev-list --first-parent <new HEAD sha>` lists it), the
+reader walks that chain from there,
+`git rev-list --first-parent --reverse <previous sha>..<new HEAD sha>`, instead
+of reading the range, which would hold the merged branches' already-reviewed
+changes. A commit on it that merges exactly two parents (`<sha>^3` does not
+resolve), the second an ancestor of `origin/<default>` or the `Head:` of a
+passed record (a `lead` ticket's accepted head), is read as what the merge
+itself decided, `git show --remerge-diff <sha>`; every other commit on it as
+its change from its first parent, `git diff <sha>^1 <sha>`, which for a merge
+failing that test holds everything it brought in. A reader with no previous
+sha, or one off the chain, may have a commit it never read behind the head, and
+reads its range as in any other round. A clean merge shows nothing; the reader
+checks that and passes it.
 What the two sides break together without conflicting is for the tests and
 acceptance run at the new head to catch, not for reading.
 
@@ -214,8 +219,9 @@ or `should-fix` finding open, stop: give the user each open finding with the
 reviewer's position and yours, and let them choose another round, a narrower
 change, or deferring the finding. Fixes that keep failing review usually mean
 the spec or the approach is wrong, and another unattended round will not show
-that. A closing round and a round that only merges in a reviewed branch do not
-count toward the three.
+that. A closing round and a round of only merges of reviewed branches, with
+what a pull request asks beside them (a version raise), do not count toward the
+three.
 
 ## The gate
 

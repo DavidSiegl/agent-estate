@@ -22,13 +22,15 @@
   has a lighter mode (one implementer session taking a batch of small tickets, still reviewed and accepted per
   ticket) or a decision, recorded here, that the gap is not worth filling.
 
-- **Every parallel ticket after the first pays a review round to fold.** `lead`'s L6 folds by fast-forward only,
-  and all tickets of a wave branch from the same batch head, so once the first is folded each later one fails the
-  fast-forward even when nothing conflicts: resume its implementer to merge the batch, a reviewer round on the merge,
-  acceptance again. L2 serializes tickets that share a resource, not ones that share files. Closes when an
-  implementer merges the batch tip before it opens its record (mattpocock-skills' `/implement-spec` does), or a
-  verdict carries over a merge that leaves the ticket's patch unchanged (pstack's patch-id rule), and `lead.md`
-  says which.
+- **Each batch after the first ships through a serial catch-up.** In a repo where every merge releases and so every
+  pull request raises the version (octoflow-ai), only one batch's pull request can be open at a time, and each
+  waits for the one before to merge, then integrates main again: a version raise, every criterion rerun at load, a
+  review round, CI. On agentbox0 (lead-1204, 2026-12-04 to 06) five batches all passed review within six hours of
+  dispatch, and the second merged 34 hours later. The catch-up's review round is cheap (the remerge-diff rule,
+  about a minute); its suites and the wait are not. Closes when `lead`'s L1 batches a backlog with no ordering
+  between its tickets as one pull request, or L6 lets a catch-up whose merges are clean take the repo's CI for the
+  suites in place of rerunning every criterion, or a decision recorded here that neither is worth it; the version
+  race itself is the repo's to fix (raising the version at release, not in each pull request).
 
 - **`lead` runs every role on the session's model.** The implementer, reviewer and auditor launch lines name no
   `--model` or effort, so a mechanical ticket costs what a subtle one does; `open.md` only advises a different
