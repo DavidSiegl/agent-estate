@@ -30,6 +30,15 @@
   integrator did not move, and they pass or fail the wrong round. Closes when the integration ticket's round names
   the record and L3 reads it from there rather than by grep, or I3 step 5 takes `Branch:` off the record it leaves.
 
+- **The template's `release` has every pull request raise the version.** With `release`, CI fails a pull request
+  that changes a released path without raising the version (README, Releases), so two open pull requests raise to
+  the same one, and the one merged second fails the check on its updated head and waits for a raise past main's new
+  version: one more push, CI run and, under `lead`, integration round per pull request overtaken. octoflow-ai, which
+  works the same way, lost a day to it on agentbox0 (lead-1204) and plans to derive the version at release from a
+  level each pull request declares in a change file of its own. Closes when the template's `release` works that way
+  (`scripts/release` derives the version from the last release tag and the change files added since, stamped into
+  the build rather than committed), or a decision recorded here that the race is acceptable for the template's repos.
+
 - **`lead` runs every role on the session's model.** The implementer, reviewer and auditor launch lines name no
   `--model` or effort, so a mechanical ticket costs what a subtle one does; `open.md` only advises a different
   reviewer model case by case. Closes when the launch lines take a model per role from one place, as pstack's
