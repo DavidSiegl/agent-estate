@@ -42,6 +42,23 @@ one of your runs exits, or, with none running, until a background wait on the
 load ends. Other sessions' runs load the same cores, and a test that times out
 under load fails acceptance for no fault of the change.
 
+Before each launch, also check that the plugin it will load is the one whose
+text you are following. A launched `claude -p` loads the agent-estate installed
+now, hooks included, while your launch lines come from the version you read
+when this skill loaded; an update in between breaks a launch followed to the
+letter (lead-1204: 0.13.0's record-guard refused a reviewer launched on
+0.12.8's line, which set no `AGENT_ESTATE_ROLE`).
+
+```bash
+claude plugin list --json | jq -r '.[] | select(.id=="agent-estate@agent-estate") | .installPath'
+```
+
+When this skill's base directory (or the path you last re-read it from) does
+not start with that path, read this skill's `SKILL.md` and `lead.md`, and
+`cross-review`'s `SKILL.md` and `open.md`, again from under it, tell the user the version changed and what that
+changes in your launches, and launch with the new lines. Runs already going
+finish on the version they started with.
+
 For each ticket, from the main checkout:
 
 ```bash
