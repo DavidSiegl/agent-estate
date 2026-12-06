@@ -21,3 +21,8 @@ that limit, are never what stops the wave. Resume with the same
 says, since `pi -p` exits 0 even when the run failed. pi has no per-path deny,
 so the implementer leaving `spec.md` alone rests on this skill's instruction,
 as it would against `bash` anyway.
+
+L2's check that the installed plugin is the copy you read is Claude Code's:
+`claude plugin list` does not name pi's install of the package, so pi skips
+it, and a pi lead whose package is updated mid-run launches on its old lines
+(`TODO.md`).

@@ -1,6 +1,6 @@
 ---
 name: open-tickets
-description: List a repo's open tickets, show them to the user grouped and ranked, and ask which to implement — then hand each chosen one to `ticket-generic`. Use when asked what tickets are open, what is left to do in a repo, or to pick the next ticket(s) to work on; also for a GitHub repo's open issues when it has no `.scratch/` tracker.
+description: List a repo's open tickets, show them to the user grouped and ranked, and ask which to implement — then hand two or more chosen ones to `lead`, or each to `ticket-generic`. Use when asked what tickets are open, what is left to do in a repo, or to pick the next ticket(s) to work on; also for a GitHub repo's open issues when it has no `.scratch/` tracker.
 ---
 
 # Open tickets: list, ask, implement

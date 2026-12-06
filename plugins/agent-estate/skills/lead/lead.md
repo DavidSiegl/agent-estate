@@ -27,9 +27,9 @@ the repo does not make on its own.
 
 ## L2 — dispatch the frontier
 
-The frontier is every ticket that is `ready-for-agent`, has `Dispatch: none`,
-whose `Blocked by:` tickets in its own batch are all `Accepted: yes` and on
-the batch branch (L6), and whose batch waits on no batch still unmerged
+The frontier is every ticket the user agreed to in L1 that is
+`ready-for-agent`, has `Dispatch: none`, whose `Blocked by:` tickets in its
+own batch are all `Accepted: yes` and on the batch branch (L6), and whose batch waits on no batch still unmerged
 (`gh pr list --head <batch> --state merged` shows a merged one after its
 branch is gone). Tickets whose tests share a resource (a port, a database,
 a host) do not run together: dispatch the second when the first is accepted.
@@ -42,22 +42,27 @@ one of your runs exits, or, with none running, until a background wait on the
 load ends. Other sessions' runs load the same cores, and a test that times out
 under load fails acceptance for no fault of the change.
 
-Before each launch, also check that the plugin it will load is the one whose
-text you are following. A launched `claude -p` loads the agent-estate installed
-now, hooks included, while your launch lines come from the version you read
-when this skill loaded; an update in between breaks a launch followed to the
-letter (lead-1204: 0.13.0's record-guard refused a reviewer launched on
-0.12.8's line, which set no `AGENT_ESTATE_ROLE`).
+Before each launch, a resume included, also check that the plugin it will
+load is the one whose text you are following. Every `claude -p` loads the
+agent-estate installed at that moment, hooks included, while your launch lines
+come from the copy you last read; an update in between breaks a launch followed
+to the letter (lead-1204: 0.13.0's record-guard refused a reviewer launched on
+0.12.8's line, which set no `AGENT_ESTATE_ROLE`). From the directory the run
+will start in:
 
 ```bash
-claude plugin list --json | jq -r '.[] | select(.id=="agent-estate@agent-estate") | .installPath'
+INSTALLED=$(claude plugin list --json | jq -er '[.[] | select(.id == "agent-estate@agent-estate" and .enabled)]
+  | if length == 1 then .[0].installPath else error("\(length) enabled agent-estate installs") end') || exit 1
 ```
 
-When this skill's base directory (or the path you last re-read it from) does
-not start with that path, read this skill's `SKILL.md` and `lead.md`, and
-`cross-review`'s `SKILL.md` and `open.md`, again from under it, tell the user the version changed and what that
-changes in your launches, and launch with the new lines. Runs already going
-finish on the version they started with.
+When it fails, launch nothing and give the user its error: which copy the run
+would load is unknown. When the directory you last read this skill from (its
+base directory, until a re-read) does not start with `$INSTALLED/`, read again
+from under `$INSTALLED`: this skill's `SKILL.md`, `lead.md` and
+`templates/ticket.md`, and `cross-review`'s `SKILL.md` and `open.md`. Tell the
+user the version changed and what that changes in your launches, and launch
+with the new lines. A run already going keeps its version until it is resumed.
+In pi, `pi.md` says what replaces this check.
 
 For each ticket, from the main checkout:
 
@@ -313,7 +318,8 @@ remove it and its branch.
 
 `board.md` in the board's directory (end of this section), written by the
 lead alone, holds what no
-ticket can: the batches in ship order and what each waits on (another batch, a
+ticket can: the tickets the user agreed to in L1, which bound L2's frontier,
+the batches in ship order and what each waits on (another batch, a
 pull request of another session's that must merge first), the run limit when it
 is not L2's three and why, and one dated line for each change no ticket's lines
 show: a pull request opened or merged, an integration round started, a wait on
