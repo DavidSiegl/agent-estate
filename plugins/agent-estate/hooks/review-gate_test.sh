@@ -133,6 +133,9 @@ printf 'Stakes: low (x)\nStakes (raised, see\nhigh)\nHead: %s\nVerdict: pass\n' 
 check 1 "$R" origin b:raised-wrapped-no-colon
 printf 'Stakes: low (x)\nStakes note: (see\nhigh)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 1 "$R" origin b:raised-wrapped-note
+# A `)` with none open closes nothing, so it does not hide the `(` after it.
+printf 'Stakes: low (x)\nStakes ) (raised to\nhigh)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-wrapped-stray
 # A reason ends at the parenthesis that closes it: a second group, or text after it, is not a reason.
 printf 'Stakes: low (x) (y)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 1 "$R" origin b:reason-two-groups

@@ -20,7 +20,7 @@ Lines owned (a line is one that starts with the key, as the gate reads them):
     below.
     Only the auditor may remove an `Audit:` line or turn one back to
     `requested`, since either can make an audit no longer due.
-    `Stakes:` mentioning high   anyone adds one; only the reviewer or the
+    Stakes mentioning high   anyone adds one; only the reviewer or the
     auditor may leave the record with fewer, since a raise taken back makes
     the audit no longer due. A Stakes block as the gate reads one
     (`stakes_blocks` in git/pre-push), which wants the audit while any
@@ -241,7 +241,8 @@ def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
                 "the sha it is for, so no sha stands beside a verdict given for another. Set both back first, "
                 "`Head: <under review>` and `Verdict: requested` in one edit (cross-review's review.md, step 1).")
     if ROLE not in STAKES_OWNERS and not opener and len(high_stakes_blocks(now)) < len(high_stakes_blocks(before)):
-        return ("A Stakes line that mentions high stays on the record; only the reviewer or the auditor "
+        return ("A Stakes line that mentions high, on it or on the lines its open parenthesis wraps onto, "
+                "stays on the record; only the reviewer or the auditor "
                 "may take one off (cross-review, \"Stakes and severity\": the reviewer raises, never lowers).")
     return None
 

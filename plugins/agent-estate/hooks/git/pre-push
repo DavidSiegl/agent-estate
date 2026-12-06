@@ -97,19 +97,26 @@ def same_commit(a: str, b: str) -> bool:
 def stakes_blocks(text: str) -> list[str]:
     """The Stakes blocks of the record text, in order: each line whose first
     word is Stakes, in any case, whatever wraps it (`**Stakes:**`, a leading
-    space, a bullet) and colon or not, joined with the lines below it that its
-    unclosed parenthesis wraps onto, up to the line that closes it or a blank
-    line. A block that mentions `high` is a raise: low_stakes() reads it as high,
+    space, a bullet) and colon or not, joined with the lines below it that an
+    unclosed parenthesis wraps onto, up to the line that closes the last open
+    one or a blank line. A block that mentions `high` is a raise: low_stakes() reads it as high,
     and ../record-guard.py keeps their number from dropping, so the two hold
-    one set of lines."""
-    blocks = []
-    for m in re.finditer(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I):
-        block, rest = m.group(0), text[m.end():].split("\n")[1:]
-        depth = block.count("(") - block.count(")")
-        while depth > 0 and rest and rest[0].strip():
-            block += "\n" + rest[0]
-            depth += rest[0].count("(") - rest[0].count(")")
-            rest = rest[1:]
+    one set of blocks."""
+    def unclosed(line: str, depth: int) -> int:
+        # depth: parentheses open before line. A `)` with none open closes nothing.
+        for c in line:
+            depth = depth + 1 if c == "(" else max(depth - 1, 0) if c == ")" else depth
+        return depth
+
+    lines, blocks = text.split("\n"), []
+    for i, line in enumerate(lines):
+        if not re.match(r"(?:[^\w\n]|_)*stakes\b", line, re.I):
+            continue
+        block, depth = line, unclosed(line, 0)
+        for more in lines[i + 1:]:
+            if not depth or not more.strip():
+                break
+            block, depth = block + "\n" + more, unclosed(more, depth)
         blocks.append(block)
     return blocks
 
@@ -130,19 +137,19 @@ def low_stakes(text: str) -> bool:
     blocks = stakes_blocks(text)
     if any(re.search(r"\bhigh\b", block, re.I) for block in blocks):
         return False
-    values = [block for block in blocks if re.match(r"(?:[^\w\n]|_)*stakes[^\w\n:]*:", block, re.I)]
-    for block in values:
-        value = re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(\(.*)?", block.rstrip(" \t\r"), re.I | re.S)
-        if not value:
+    keyed = [block for block in blocks if re.match(r"(?:[^\w\n]|_)*stakes[^\w\n:]*:", block, re.I)]
+    for block in keyed:
+        stated = re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(\(.*)?", block.rstrip(" \t\r"), re.I | re.S)
+        if not stated:
             return False
-        reason, depth = value.group(1) or "", 0
+        reason, depth = stated.group(1) or "", 0
         for i, c in enumerate(reason):
             depth += (c == "(") - (c == ")")
             if depth == 0:
                 break
         if reason and (depth or i != len(reason) - 1):
             return False
-    return bool(values)
+    return bool(keyed)
 
 
 def receipts(path: str) -> dict[str, tuple[str, str]]:
