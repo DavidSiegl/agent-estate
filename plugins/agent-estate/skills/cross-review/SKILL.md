@@ -126,9 +126,11 @@ else it lets happen, which a correctness pass rarely asks.
 
 **When it is due.** An audit is due for a record that has an `Audit:` line; that
 has no `Stakes:` line; that has a `Stakes:` line other than `Stakes: normal` or
-`Stakes: low` with at most one parenthesised reason; or that has any line
-starting with the word Stakes that mentions `high` (a raise written below the
-original or into it counts). The gate holds such a record to `Audit: pass`, so
+`Stakes: low` with at most one parenthesised reason (which may hold
+parentheses and wrap onto the lines below, and ends at the parenthesis that
+closes it); or that has any line starting with the word Stakes that mentions
+`high`, on it or on the lines its open parenthesis wraps onto (a raise written
+below the original or into it counts). The gate holds such a record to `Audit: pass`, so
 a forgotten line refuses the push rather than skipping the audit. Role 1 writes
 `Audit: requested` when `Stakes:` is `high`, when a ticket the record names
 carries `Security audit: yes`, or when the user asks for one. If the reviewer

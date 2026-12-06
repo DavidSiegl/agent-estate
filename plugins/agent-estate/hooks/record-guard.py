@@ -20,10 +20,11 @@ Lines owned (a line is one that starts with the key, as the gate reads them):
     below.
     Only the auditor may remove an `Audit:` line or turn one back to
     `requested`, since either can make an audit no longer due.
-    `Stakes:` mentioning high   anyone adds one; only the reviewer or the
+    Stakes mentioning high   anyone adds one; only the reviewer or the
     auditor may leave the record with fewer, since a raise taken back makes
-    the audit no longer due. A Stakes line as the gate reads one
-    (`low_stakes` in git/pre-push).
+    the audit no longer due. A Stakes block as the gate reads one
+    (`stakes_blocks` in git/pre-push), which wants the audit while any
+    block mentions high.
     The reviewer may change `Head:` and `Verdict:` in two ways only: set
     both back to their unreviewed form, from any state, or write a verdict
     (a state other than requested) with a sha on `Head:` over that form. So a
@@ -87,10 +88,25 @@ that is not JSON) it lets through: the gate stays the check that matters.
 """
 
 import datetime
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
 import sys
+
+
+def _load_gate():
+    """The review gate, git/pre-push beside this file, as a module; the guard
+    holds Stakes lines as the gate reads them."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "git", "pre-push")
+    loader = importlib.machinery.SourceFileLoader("pre_push", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("pre_push", loader))
+    loader.exec_module(module)
+    return module
+
+
+GATE = _load_gate()
 
 # The role this session was launched as, one of LAUNCHED; "" for a session
 # not launched by a skill (the user's own, or a lead).
@@ -124,11 +140,10 @@ def owned_lines(text: str, keys) -> list[str]:
     return re.findall(rf"^(?:{'|'.join(keys)}):.*$", text, re.M)
 
 
-def high_stakes_lines(text: str) -> list[str]:
-    """The lines of text that git/pre-push's low_stakes() reads as Stakes lines
-    mentioning high: first word Stakes, in any case and wrapping."""
-    return [line for line in re.findall(r"^(?:[^\w\n]|_)*stakes\b.*$", text, re.M | re.I)
-            if re.search(r"\bhigh\b", line, re.I)]
+def high_stakes_blocks(text: str) -> list[str]:
+    """The Stakes blocks of text that mention high: git/pre-push's
+    stakes_blocks(), whose docstring says what a block is."""
+    return [block for block in GATE.stakes_blocks(text) if re.search(r"\bhigh\b", block, re.I)]
 
 
 def unreviewed(line: str) -> bool:
@@ -225,8 +240,9 @@ def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
         return ("A verdict is written only over Head: and Verdict: in their unreviewed form, together with "
                 "the sha it is for, so no sha stands beside a verdict given for another. Set both back first, "
                 "`Head: <under review>` and `Verdict: requested` in one edit (cross-review's review.md, step 1).")
-    if ROLE not in STAKES_OWNERS and not opener and len(high_stakes_lines(now)) < len(high_stakes_lines(before)):
-        return ("A Stakes line that mentions high stays on the record; only the reviewer or the auditor "
+    if ROLE not in STAKES_OWNERS and not opener and len(high_stakes_blocks(now)) < len(high_stakes_blocks(before)):
+        return ("A Stakes line that mentions high, on it or on the lines its open parenthesis wraps onto, "
+                "stays on the record; only the reviewer or the auditor "
                 "may take one off (cross-review, \"Stakes and severity\": the reviewer raises, never lowers).")
     return None
 

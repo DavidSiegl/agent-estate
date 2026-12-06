@@ -115,6 +115,32 @@ check 1 "$R" origin b:no-stakes
 printf 'Stakes: Low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:low-capital
 g -C "$R" push -q origin :low-capital
+# A reason may hold parentheses of its own, and wrap onto the next line.
+printf 'Stakes: low (merges, each passed by its own record (468, 471))\nHead: %s\nVerdict: pass\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:reason-nested
+g -C "$R" push -q origin :reason-nested
+printf 'Stakes: normal (a reason long enough\nto wrap)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:reason-wrapped
+g -C "$R" push -q origin :reason-wrapped
+# A raise in a wrapped reason's next line still wants the audit, and so does a reason never closed.
+printf 'Stakes: normal (raised to\nhigh: x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-wrapped
+printf 'Stakes: normal (x\n\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:reason-unclosed
+# Any line starting with the word wraps the same way, so a raise on its next line still wants the audit.
+printf 'Stakes: low (x)\nStakes (raised, see\nhigh)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-wrapped-no-colon
+printf 'Stakes: low (x)\nStakes note: (see\nhigh)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-wrapped-note
+# A `)` with none open closes nothing, so it does not hide the `(` after it.
+printf 'Stakes: low (x)\nStakes ) (raised to\nhigh)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:raised-wrapped-stray
+# A reason ends at the parenthesis that closes it: a second group, or text after it, is not a reason.
+printf 'Stakes: low (x) (y)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:reason-two-groups
+printf 'Stakes: low (a) deploys to production (b)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:reason-text-between
 # Every Stakes line counts: a later raise, a combined or a run-on value all want the audit.
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n## Round 2\n\nStakes: high (raised)\n' "$B" \
     > "$T/repo/.scratch/reviews/02-b.md"
