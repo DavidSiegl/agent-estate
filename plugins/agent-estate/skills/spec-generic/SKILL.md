@@ -135,6 +135,15 @@ runs privileged, that touches production data or that publishes outward is
 `ready-for-human` even when it is fully specified. The label is the only barrier
 between an unattended agent and a mistake that cannot be undone.
 
+## 5 — Hand the tickets on
+
+When the user wants the tickets built now, two or more `ready-for-agent` ones go
+to `lead`, unless its "When it earns its cost" says they are cheaper done in
+place: load it and hand it the feature directory, and its L1 takes the tickets
+as they are. One ticket, or the ones `lead` leaves in place, goes to
+`ticket-generic`. When `lead` loaded this skill, skip this step: the lead is
+already the one that dispatches.
+
 ## Before finishing
 
 - Every requirement in the spec cites a `file:line`, or is a `needs-info`

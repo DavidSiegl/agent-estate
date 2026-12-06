@@ -97,6 +97,14 @@ What a choice means:
 
 ## 5 — Implement the chosen ones
 
+**Two or more chosen `.scratch/` tickets that are `takeable` go to `lead`**,
+unless `lead`'s "When it earns its cost" says they are cheaper done in place.
+Say so to the user in one line, then load `lead` and hand it the chosen tickets'
+paths: it builds them in parallel, each reviewed and accepted, and ships them as
+one pull request per batch. Its L1 says how it takes tickets already written.
+The rest of this step is for a single ticket, GitHub issues, the tickets `lead`
+leaves in place, and a user who asks for them here.
+
 One at a time, in the order the user gave. Each one goes through
 `ticket-generic`, from claiming to recording, with its own commit. Before
 starting the next, re-read its `Status:` and `Blocked by:`: the ticket you just

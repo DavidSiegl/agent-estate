@@ -13,6 +13,12 @@ In place of `spec-generic`'s approval of the breakdown, show the user the
 tickets in dispatch order, each with its criteria, and settle breakdown and
 criteria together.
 
+**Tickets already written** (handed over by `open-tickets` or `spec-generic`,
+or named by the user) skip the interview and the split. Give each the
+template's lines it lacks: `Dispatch: none`, `Accepted: not yet`, a `Batch:`,
+`Security audit:`, and an `## Acceptance` drawn from what the ticket says it
+must do and how it is verified. Then show them to the user as above.
+
 **The user's agreement to the tickets is the one approval the lead asks for.**
 From then on it dispatches without asking, and comes back to the user only for:
 a `needs-info` only the user can answer, an
