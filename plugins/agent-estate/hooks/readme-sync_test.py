@@ -64,7 +64,9 @@ class ReadmeSync(unittest.TestCase):
         for cmd in ("git commit -m 'refused 9 gh pr create calls'",
                     "gh issue create --title 'flaky pr create'",
                     "grep -n 'gh pr create' hooks/*.py",
-                    "python3 -c 'print(\"gh pr create\")'"):
+                    "python3 -c 'print(\"gh pr create\")'",
+                    "git commit -m \"fix; gh pr create later\"",
+                    "cat > f <<'X'\ngh pr create --fill\nX"):
             self.assertEqual(self.hook(cmd)[0], 0, cmd)
 
     def test_pr_create_found_where_a_command_starts(self):
@@ -81,7 +83,9 @@ class ReadmeSync(unittest.TestCase):
                     "! gh pr create --fill", "for r in a; do gh pr create --fill; done",
                     "X=\"a b\" gh pr create --fill", "X='a b' gh pr create --fill",
                     "X=\"a\"b gh pr create --fill", "PATH=\"$HOME\"/bin:$PATH gh pr create --fill",
-                    "X=a\"b c\" gh pr create --fill", "X= gh pr create --fill"):
+                    "X=a\"b c\" gh pr create --fill", "X= gh pr create --fill",
+                    "X=$(pwd) gh pr create --fill", "PATH=$(pwd)/bin:$PATH gh pr create --fill",
+                    "X=$(cat t) gh pr create --fill", "bash -c 'gh pr create --fill'"):
             self.assertEqual(self.hook(cmd)[0], 2, cmd)
 
     def test_pr_create_found_past_a_long_run_of_quoted_assignments(self):
@@ -95,6 +99,11 @@ class ReadmeSync(unittest.TestCase):
         self.commit("init/apply.py")
         js = 'n="1",m="2";' * 10000
         self.assertEqual(self.hook(f"cat > f.js <<'X'\n{js}\nX\ngh pr create --fill")[0], 2)
+
+    def test_many_unterminated_heredocs_pass_in_time(self):
+        # Each `<<X` with no X line used to be searched to the end of the text.
+        self.commit("init/apply.py")
+        self.assertEqual(self.hook("cat <<X\nab\n" * 20000)[0], 0)
 
     def test_unnamed_file_passes(self):
         self.commit("other.txt")

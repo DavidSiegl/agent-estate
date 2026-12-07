@@ -1,0 +1,268 @@
+"""The commands a Bash command line runs, read the way a shell would, only
+roughly: what the PreToolUse(Bash) hooks that look for a program's call
+(pgrep-self-match.py, and pr_create.py for readme-sync.py and plugin-version.py)
+share, so that text which only mentions a program, a commit message or a grep
+pattern say, is not taken for a call.
+
+The text is split into words with the shell's quoting (single quotes hold
+everything, double quotes still run `$(...)` and backticks, which open a
+quoting context of their own), with heredoc bodies left out (they are data,
+run later if at all; one whose delimiter line never comes runs to the end, as
+in bash) and line breaks as command separators. A command is a
+simple command's words from its program's name: at the start, after a
+separator or after a keyword such as `while`, `if`, `then` or `!`, past any
+`NAME=value` prefixes and past a wrapper that runs the rest of its words as a
+command (sudo, env, nice, timeout, ...) with the wrapper's options. Besides the
+text itself, the scripts it hands to a shell are read the same way: the script
+of bash, sh, dash or zsh -c (the first word that is not an option), the words
+after `eval`, ssh's remote command (the words after the host and the options
+around it, joined, as ssh joins them) and every `$(...)`, `<(...)` and backtick
+substitution outside single quotes, to a depth of three. A substitution or
+quote left open ends at the end of the text. Not followed: aliases, functions,
+scripts in files, xargs, and `for`, `case` and `[[`, whose words are taken as a
+command of their own.
+"""
+import re
+
+SHELLS = {"bash", "sh", "dash", "zsh"}
+# Words that, in command position, leave the next word in command position.
+KEYWORDS = {"while", "until", "if", "then", "do", "else", "elif", "!", "{"}
+# Longest first, so that `&&` is not read as two `&`.
+SEPARATORS = ["&&", "||", ";;", "|&", ";", "&", "|", "(", ")"]
+# Commands that run the rest of their words as a command: their short options
+# that take a value, and how many words they take before the command
+# (timeout's duration).
+WRAPPERS = {"sudo": ("CDghpRrtTUu", 0), "env": ("CSu", 0), "nice": ("n", 0), "ionice": ("cnp", 0),
+            "timeout": ("ks", 1), "stdbuf": ("ioe", 0), "setsid": ("", 0), "nohup": ("", 0),
+            "time": ("fo", 0), "command": ("", 0), "exec": ("a", 0)}
+SSH_VALUED_SHORT = set("BbcDEeFIiJLlmOoPpQRSWw")
+# Options of bash, sh, dash and zsh that take a value: -o pipefail, +O extglob, --rcfile file.
+SHELL_VALUED_SHORT = set("oO")
+SHELL_VALUED_LONG = {"--rcfile", "--init-file"}
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*\+?=")
+# A heredoc's start and its delimiter word (group 2); `<<<` is a here-string.
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z_0-9]*)\1")
+MAX_DEPTH = 3
+
+
+def commands(script: str) -> list[list[str]]:
+    """Every command script runs (see the module docstring), in order, the
+    scripts it hands to a shell after its own: each as its words with quoting
+    removed, the program's name as written (`/usr/bin/gh`) first, up to the
+    next separator. Redirections stay among the words (`>/dev/null`). Never
+    raises on any text."""
+    return _commands(script, 0)
+
+
+def option_width(cluster: str, valued: set[str]) -> int:
+    """How many words a short-option cluster such as `-fu` takes, given the
+    option letters that take a value: 2 when its first value-taking letter is
+    its last, the value being the next word; otherwise 1."""
+    letters = cluster[1:]
+    for j, c in enumerate(letters):
+        if c in valued:
+            return 2 if j + 1 == len(letters) else 1
+    return 1
+
+
+def _commands(script: str, depth: int) -> list[list[str]]:
+    nested: list[str] = []
+    ws = _words(script, nested)
+    found = []
+    at_command = True
+    i = 0
+    while i < len(ws):
+        w = ws[i]
+        i += 1
+        if w in SEPARATORS:
+            at_command = True
+            continue
+        if not at_command or w in KEYWORDS or ASSIGNMENT.match(w):
+            continue
+        name = w.rsplit("/", 1)[-1]
+        rest = _simple_command(ws[i:])
+        at_command = name in WRAPPERS
+        if name in WRAPPERS:
+            valued, positional = WRAPPERS[name]
+            i += _skip_options(rest, set(valued)) + positional
+            continue
+        found.append([w, *rest])
+        if name in SHELLS:
+            nested += _shell_script(rest)
+        elif name == "eval":
+            nested.append(" ".join(rest))
+        elif name == "ssh":
+            # Options may follow the host as well as precede it, as OpenSSH reads them.
+            after_host = rest[_skip_options(rest, SSH_VALUED_SHORT) + 1:]
+            nested.append(" ".join(after_host[_skip_options(after_host, SSH_VALUED_SHORT):]))
+    if depth < MAX_DEPTH:
+        for script in nested:
+            found += _commands(script, depth + 1)
+    return found
+
+
+def _words(script: str, substitutions: list[str]) -> list[str]:
+    """script split into words and separators, a line break being `;`.
+    Appends to substitutions the text inside each substitution met outside
+    single quotes."""
+    return _scan(_without_heredoc_bodies(script), 0, substitutions, False)[0]
+
+
+def _without_heredoc_bodies(script: str) -> str:
+    """script without the lines of its heredocs' bodies and their delimiter
+    lines. A heredoc whose delimiter line never comes runs to the end, as
+    bash reads it. One pass over the lines, so the time stays linear."""
+    kept = []
+    pending: list[str] = []  # delimiters of the heredocs still open, in order
+    for line in script.split("\n"):
+        if pending:
+            if line.strip(" \t") == pending[0]:
+                pending.pop(0)
+            continue
+        kept.append(line)
+        pending = [m.group(2) for m in HEREDOC.finditer(line)]
+    return "\n".join(kept)
+
+
+def _scan(s: str, i: int, substitutions: list[str], inside: bool) -> tuple[list[str], int]:
+    """The words of s from index i, and the index where they stop: the end of
+    s, or, when inside is true (i is just past a `$(`), just past the `)` that
+    closes it."""
+    ws: list[str] = []
+    buf: list[str] = []
+    started = False  # a word is open, though buf may be empty (`''`)
+    depth = 0  # `(` opened since i and not yet closed
+
+    def close() -> None:
+        nonlocal started
+        if started:
+            ws.append("".join(buf))
+            buf.clear()
+            started = False
+
+    def substitution(start: int, j: int) -> int:
+        """Reads the substitution that starts at start (`$(`, `<(`, `>(` or a
+        backtick) and whose body starts at j; records the body, adds the
+        substitution's text to the word and returns the index just past it."""
+        if s[j - 1] == "(":
+            end = _scan(s, j, [], True)[1]
+            body = s[j:end - 1] if s[end - 1:end] == ")" else s[j:end]
+        else:
+            end = j
+            while end < len(s) and s[end] != "`":
+                end += 2 if s[end] == "\\" else 1
+            body = s[j:end].replace("\\`", "`")
+            end += 1
+        substitutions.append(body)
+        buf.append(s[start:end])
+        return end
+
+    while i < len(s):
+        c = s[i]
+        if c == "\\":
+            if s[i + 1:i + 2] != "\n":
+                buf.append(s[i + 1:i + 2])
+                started = True
+            i += 2
+        elif c == "'":
+            end = s.find("'", i + 1)
+            end = len(s) if end < 0 else end
+            buf.append(s[i + 1:end])
+            started = True
+            i = end + 1
+        elif c == '"':
+            started = True
+            i += 1
+            while i < len(s) and s[i] != '"':
+                if s[i] == "\\" and s[i + 1:i + 2] in ('"', "\\", "$", "`", "\n"):
+                    buf.append(s[i + 1] if s[i + 1] != "\n" else "")
+                    i += 2
+                elif s.startswith("$(", i):
+                    i = substitution(i, i + 2)
+                elif s[i] == "`":
+                    i = substitution(i, i + 1)
+                else:
+                    buf.append(s[i])
+                    i += 1
+            i += 1
+        elif s.startswith("$(", i):
+            started = True
+            i = substitution(i, i + 2)
+        elif s.startswith(("<(", ">("), i):
+            started = True
+            i = substitution(i, i + 2)
+        elif c == "`":
+            started = True
+            i = substitution(i, i + 1)
+        elif c == "#" and not started:
+            end = s.find("\n", i)
+            i = len(s) if end < 0 else end
+        elif c == "\n":
+            close()
+            ws.append(";")
+            i += 1
+        elif c in " \t":
+            close()
+            i += 1
+        elif c == "&" and (s[i - 1:i] in ("<", ">") or s[i + 1:i + 2] == ">"):
+            # 2>&1, >&2, &>file: a redirection, not a separator.
+            buf.append(c)
+            started = True
+            i += 1
+        elif c in ";&|()":
+            close()
+            if inside and c == ")":
+                if depth == 0:
+                    return ws, i + 1
+                depth -= 1
+            depth += c == "("
+            op = next(o for o in SEPARATORS if s.startswith(o, i))
+            ws.append(op)
+            i += len(op)
+        else:
+            buf.append(c)
+            started = True
+            i += 1
+    close()
+    return ws, i
+
+
+def _simple_command(rest: list[str]) -> list[str]:
+    """The words of rest up to its first separator."""
+    for i, a in enumerate(rest):
+        if a in SEPARATORS:
+            return rest[:i]
+    return rest
+
+
+def _shell_script(args: list[str]) -> list[str]:
+    """The script a shell runs with -c, given the words after the shell's
+    name: [the script], the first word that is not an option, wherever -c
+    stands among the options; [] without -c or a script."""
+    command = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            i += 1
+            break
+        if a.startswith("--"):
+            i += 2 if a in SHELL_VALUED_LONG else 1
+        elif a[:1] in ("-", "+") and len(a) > 1:
+            command = command or (a[0] == "-" and "c" in a[1:])
+            i += option_width(a, SHELL_VALUED_SHORT)
+        else:
+            break
+    return args[i:i + 1] if command else []
+
+
+def _skip_options(args: list[str], valued: set[str]) -> int:
+    """How many of args' leading words are options, `--` included, given the
+    short options that take a value (a long one is taken as `--name=value`)."""
+    i = 0
+    while i < len(args) and args[i].startswith("-") and args[i] != "-":
+        a = args[i]
+        if a == "--":
+            return i + 1
+        i += option_width(a, valued) if not a.startswith("--") else 1
+    return i
