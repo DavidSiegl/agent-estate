@@ -1,5 +1,5 @@
 {
-  "description": "The review gate's git hooks path and its guards (--no-verify, and who writes a record's verdict, with its receipts), ticket-sync, trunk-based cleanup of merged branches and worktrees, the README and plugin-version checks before a pull request, and context handover.",
+  "description": "The review gate's git hooks path and its guards (--no-verify, and who writes a record's verdict, with its receipts), ticket-sync, trunk-based cleanup of merged branches and worktrees, the README and plugin-version checks before a pull request, the guard against a pgrep -f whose pattern the command itself matches, and context handover.",
   "hooks": {
     "SessionStart": [
       {

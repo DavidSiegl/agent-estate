@@ -37,6 +37,22 @@ class Refused(unittest.TestCase):
     def test_inside_a_script_given_to_a_shell_or_ssh(self):
         self.assertRefused("""bash -c 'until ! pgrep -f "cargo test"; do sleep 1; done'""")
         self.assertRefused("ssh box 'while pgrep -f nextest; do sleep 5; done'")
+        self.assertRefused("eval 'while pgrep -f nextest; do sleep 5; done'")
+
+    def test_pidwait_and_a_command_substitution(self):
+        self.assertRefused('pidwait -f "cargo test"')
+        self.assertRefused('while [ -n "`pgrep -f cargo`" ]; do sleep 1; done')
+        self.assertRefused('while [ -n "$(pgrep -f cargo)" ]; do sleep 1; done')
+
+    def test_options_with_values_and_redirections_before_f(self):
+        self.assertRefused('pgrep -O 10 -f "cargo test"')
+        self.assertRefused('pgrep -p 1 -f "cargo test"')
+        self.assertRefused("pkill -q 5 -f worker")
+        self.assertRefused("while pgrep >/dev/null -f worker; do sleep 1; done")
+        self.assertRefused("while pgrep 2> /dev/null -f worker; do sleep 1; done")
+
+    def test_a_call_on_a_later_line(self):
+        self.assertRefused("cd /tmp\nwhile pgrep -f worker; do\n  sleep 1\ndone")
 
 
 class LetThrough(unittest.TestCase):
@@ -55,8 +71,20 @@ class LetThrough(unittest.TestCase):
         self.assertAllowed("pgrep -f '^/usr/bin/python3 serve'")
 
     def test_text_that_only_names_pgrep(self):
-        self.assertAllowed("grep -rn 'pgrep -f' docs/")
+        self.assertAllowed("grep -rn 'pgrep -f worker' docs/")
         self.assertAllowed("man pgrep")
+        self.assertAllowed('git commit -m "A hook refuses a pgrep -f or pkill -f whose pattern matches"')
+        self.assertAllowed('echo "use pgrep -f foo"')
+
+    def test_a_heredoc_body(self):
+        self.assertAllowed("cat > w.sh <<EOF\nwhile pgrep -f worker; do sleep 1; done\nEOF\nbash w.sh")
+        self.assertAllowed("cat > w.sh <<'EOF'\npgrep -f worker\nEOF")
+
+    def test_options_that_keep_the_shell_out(self):
+        self.assertAllowed('while pgrep -A -f "cargo test"; do sleep 1; done')
+        self.assertAllowed('pgrep --ignore-ancestors --full "cargo test"')
+        self.assertAllowed('pgrep -fx "sleep 100"')
+        self.assertAllowed('pgrep -vf "cargo test"')
 
     def test_what_it_cannot_read(self):
         self.assertAllowed("echo 'unclosed")
