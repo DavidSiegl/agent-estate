@@ -40,7 +40,8 @@
           { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/no-verify-push.sh\"" },
           { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/readme-sync.py\"", "timeout": 10 },
           { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/plugin-version.py\"", "timeout": 10 },
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/record-guard.py\"", "timeout": 10 }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/record-guard.py\"", "timeout": 10 },
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/pgrep-self-match.py\"", "timeout": 10 }
         ]
       },
       {

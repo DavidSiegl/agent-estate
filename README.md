@@ -21,7 +21,9 @@ Jenkins credential it releases with, have no defaults.
   without the README (`hooks/readme-sync.py`'s docstring has the rule), the version check that refuses one changing
   a plugin without raising the `version` in its `.claude-plugin/plugin.json`, without which installs never load the
   change (`hooks/plugin-version.py`'s docstring has the rule; `.github/workflows/plugin-version.yml` runs the same
-  check on every pull request into `main`, however it was opened), and the context handover.
+  check on every pull request into `main`, however it was opened), the guard that refuses a `pgrep -f` or `pkill -f`
+  whose pattern the command's own text matches, which never stops matching (`hooks/pgrep-self-match.py`), and the
+  context handover.
   `.claude-plugin/marketplace.json` makes this repo its marketplace, and `package.json` a pi package (below).
 
 ## Applying it to a repo

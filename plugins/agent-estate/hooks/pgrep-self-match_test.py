@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Tests for pgrep-self-match.py: run `python3 pgrep-self-match_test.py`. Each
+test feeds the hook a Bash payload as Claude Code sends it."""
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+HOOK = Path(__file__).resolve().parent / "pgrep-self-match.py"
+
+
+def run(command):
+    """The hook's exit status and stderr for one Bash command."""
+    payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}
+    r = subprocess.run([HOOK], input=json.dumps(payload), capture_output=True, text=True)
+    return r.returncode, r.stderr
+
+
+class Refused(unittest.TestCase):
+    def assertRefused(self, command):
+        status, err = run(command)
+        self.assertEqual(status, 2, command)
+        self.assertIn("kill -0", err)
+
+    def test_a_wait_loop_on_a_literal(self):
+        self.assertRefused('while pgrep -f "cross-review /home/x/r.md" >/dev/null; do sleep 5; done')
+
+    def test_a_one_off_check_and_pkill(self):
+        self.assertRefused("pgrep -f 'sleep 0.05' && echo running")
+        self.assertRefused("pkill -9 -f mybuild")
+
+    def test_options_before_the_pattern(self):
+        self.assertRefused("pgrep -u agent -af 'claude -p'")
+        self.assertRefused("pgrep --full -d, server.py")
+        self.assertRefused("pkill -USR1 --full -- worker")
+
+    def test_inside_a_script_given_to_a_shell_or_ssh(self):
+        self.assertRefused("""bash -c 'until ! pgrep -f "cargo test"; do sleep 1; done'""")
+        self.assertRefused("ssh box 'while pgrep -f nextest; do sleep 5; done'")
+
+
+class LetThrough(unittest.TestCase):
+    def assertAllowed(self, command):
+        self.assertEqual(run(command), (0, ""), command)
+
+    def test_a_pattern_from_a_variable_or_the_bracket_trick(self):
+        self.assertAllowed('pat="cross-review /x"; while pgrep -f "$pat"; do sleep 5; done')
+        self.assertAllowed("while pgrep -f '[c]ross-review'; do sleep 5; done")
+
+    def test_without_full_matching(self):
+        self.assertAllowed("pgrep sshd && echo up")
+        self.assertAllowed("pgrep -u sshd -x sshd")
+
+    def test_a_pattern_the_text_does_not_start_with(self):
+        self.assertAllowed("pgrep -f '^/usr/bin/python3 serve'")
+
+    def test_text_that_only_names_pgrep(self):
+        self.assertAllowed("grep -rn 'pgrep -f' docs/")
+        self.assertAllowed("man pgrep")
+
+    def test_what_it_cannot_read(self):
+        self.assertAllowed("echo 'unclosed")
+        self.assertAllowed("pgrep -f '(' ")
+        r = subprocess.run([HOOK], input="not json", capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
