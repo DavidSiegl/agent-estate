@@ -22,7 +22,9 @@ import subprocess
 PR_CREATE = re.compile(
     r"(?:^|[;&|\n(`])\s*"
     r"(?:(?:[{!]|then|do|else|env|command|exec|nohup|time|timeout\s+\S+"
-    r"""|\w+=(?:"[^"]*"|'[^']*'|\S*))\s+)*"""
+    # A value's three forms must not overlap: an unquoted one starts with
+    # no quote, or a failed search tries 2^n splits of n assignments.
+    r"""|\w+=(?:"[^"]*"|'[^']*'|[^\s"']\S*)?)\s+)*"""
     r"(?:\S*/)?gh\s+(?:(?:-R|--repo)(?:\s+|=)\S+\s+)*pr\s+create\b")
 
 

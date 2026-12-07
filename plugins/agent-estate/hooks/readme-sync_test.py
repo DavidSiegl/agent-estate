@@ -49,7 +49,8 @@ class ReadmeSync(unittest.TestCase):
 
     def hook(self, cmd=PR, cwd=None):
         payload = json.dumps({"tool_input": {"command": cmd}, "cwd": str(cwd or self.root)})
-        r = subprocess.run([HOOK], input=payload, capture_output=True, text=True)
+        # hooks.json gives the hook 10 s; past that Claude Code lets the command through.
+        r = subprocess.run([HOOK], input=payload, capture_output=True, text=True, timeout=10)
         return r.returncode, r.stderr
 
     def test_other_commands_pass(self):
@@ -80,6 +81,12 @@ class ReadmeSync(unittest.TestCase):
                     "! gh pr create --fill", "for r in a; do gh pr create --fill; done",
                     "X=\"a b\" gh pr create --fill", "X='a b' gh pr create --fill"):
             self.assertEqual(self.hook(cmd)[0], 2, cmd)
+
+    def test_pr_create_found_past_a_long_run_of_quoted_assignments(self):
+        # Review 35, S3: a value both quoted and \S* backtracked 2^n ways.
+        self.commit("init/apply.py")
+        run = " ".join(f'V{i}="x"' for i in range(40))
+        self.assertEqual(self.hook(f"env {run} make test; gh pr create --fill")[0], 2)
 
     def test_unnamed_file_passes(self):
         self.commit("other.txt")
