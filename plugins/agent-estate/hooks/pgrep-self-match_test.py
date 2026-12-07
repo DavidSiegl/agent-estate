@@ -82,6 +82,12 @@ class Refused(unittest.TestCase):
     def test_a_call_on_a_later_line(self):
         self.assertRefused("cd /tmp\nwhile pgrep -f worker; do\n  sleep 1\ndone")
 
+    def test_after_a_heredoc_start_the_shell_does_not_read_as_one(self):
+        # Review 35, F8: a `<<` in quotes or arithmetic opens no heredoc.
+        self.assertRefused('git commit -m "see <<EOF"\nwhile pgrep -f foo; do sleep 1; done')
+        self.assertRefused("echo $((1<<N))\npgrep -f foo")
+        self.assertRefused("cat <<EOF\nbody\nEOF\npgrep -f foo")
+
 
 class LetThrough(unittest.TestCase):
     def assertAllowed(self, command):

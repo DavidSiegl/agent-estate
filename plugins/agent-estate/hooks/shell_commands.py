@@ -7,8 +7,9 @@ pattern say, is not taken for a call.
 The text is split into words with the shell's quoting (single quotes hold
 everything, double quotes still run `$(...)` and backticks, which open a
 quoting context of their own), with heredoc bodies left out (they are data,
-run later if at all; one whose delimiter line never comes runs to the end, as
-in bash) and line breaks as command separators. A command is a
+run later if at all; a heredoc is a `<<WORD` outside quotes and `$((...))`
+arithmetic, and one whose delimiter line never comes runs to the end, as in
+bash) and line breaks as command separators. A command is a
 simple command's words from its program's name: at the start, after a
 separator or after a keyword such as `while`, `if`, `then` or `!`, past any
 `NAME=value` prefixes and past a wrapper that runs the rest of its words as a
@@ -17,7 +18,8 @@ text itself, the scripts it hands to a shell are read the same way: the script
 of bash, sh, dash or zsh -c (the first word that is not an option), the words
 after `eval`, ssh's remote command (the words after the host and the options
 around it, joined, as ssh joins them) and every `$(...)`, `<(...)` and backtick
-substitution outside single quotes, to a depth of three. A substitution or
+substitution outside single quotes, to a depth of three (and a substitution
+nested more than MAX_NESTING deep is skipped, not read). A substitution or
 quote left open ends at the end of the text. Not followed: aliases, functions,
 scripts in files, xargs, and `for`, `case` and `[[`, whose words are taken as a
 command of their own.
@@ -43,6 +45,9 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*\+?=")
 # A heredoc's start and its delimiter word (group 2); `<<<` is a here-string.
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z_0-9]*)\1")
 MAX_DEPTH = 3
+# Substitutions nested deeper than this are skipped by counting parentheses,
+# not read, so that no text recurses past Python's stack (review 35, F9).
+MAX_NESTING = 50
 
 
 def commands(script: str) -> list[list[str]]:
@@ -105,33 +110,18 @@ def _words(script: str, substitutions: list[str]) -> list[str]:
     """script split into words and separators, a line break being `;`.
     Appends to substitutions the text inside each substitution met outside
     single quotes."""
-    return _scan(_without_heredoc_bodies(script), 0, substitutions, False)[0]
+    return _scan(script, 0, substitutions, False, 0)[0]
 
 
-def _without_heredoc_bodies(script: str) -> str:
-    """script without the lines of its heredocs' bodies and their delimiter
-    lines. A heredoc whose delimiter line never comes runs to the end, as
-    bash reads it. One pass over the lines, so the time stays linear."""
-    kept = []
-    pending: list[str] = []  # delimiters of the heredocs still open, in order
-    for line in script.split("\n"):
-        if pending:
-            if line.strip(" \t") == pending[0]:
-                pending.pop(0)
-            continue
-        kept.append(line)
-        pending = [m.group(2) for m in HEREDOC.finditer(line)]
-    return "\n".join(kept)
-
-
-def _scan(s: str, i: int, substitutions: list[str], inside: bool) -> tuple[list[str], int]:
+def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) -> tuple[list[str], int]:
     """The words of s from index i, and the index where they stop: the end of
     s, or, when inside is true (i is just past a `$(`), just past the `)` that
-    closes it."""
+    closes it. level is how many substitutions enclose i."""
     ws: list[str] = []
     buf: list[str] = []
     started = False  # a word is open, though buf may be empty (`''`)
     depth = 0  # `(` opened since i and not yet closed
+    heredocs: list[str] = []  # delimiters of heredocs started on the current line
 
     def close() -> None:
         nonlocal started
@@ -144,8 +134,13 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool) -> tuple[list[
         """Reads the substitution that starts at start (`$(`, `<(`, `>(` or a
         backtick) and whose body starts at j; records the body, adds the
         substitution's text to the word and returns the index just past it."""
+        if s.startswith("$((", start):
+            # Arithmetic, whose `<<` is a shift: no command runs in it.
+            end = _paren_end(s, j)
+            buf.append(s[start:end])
+            return end
         if s[j - 1] == "(":
-            end = _scan(s, j, [], True)[1]
+            end = _scan(s, j, [], True, level + 1)[1] if level < MAX_NESTING else _paren_end(s, j)
             body = s[j:end - 1] if s[end - 1:end] == ")" else s[j:end]
         else:
             end = j
@@ -200,7 +195,13 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool) -> tuple[list[
         elif c == "\n":
             close()
             ws.append(";")
-            i += 1
+            i = _after_heredoc_bodies(s, i + 1, heredocs)
+            heredocs.clear()
+        elif c == "<" and (m := HEREDOC.match(s, i)):
+            heredocs.append(m.group(2))
+            buf.append(m.group(0))
+            started = True
+            i = m.end()
         elif c in " \t":
             close()
             i += 1
@@ -225,6 +226,32 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool) -> tuple[list[
             i += 1
     close()
     return ws, i
+
+
+def _after_heredoc_bodies(s: str, i: int, delimiters: list[str]) -> int:
+    """Where the text resumes after the bodies of heredocs with these
+    delimiters, in order, given i at the start of the line after their
+    command: past each one's delimiter line, or the end of s when one never
+    comes, as bash reads it."""
+    for delimiter in delimiters:
+        while i < len(s):
+            nl = s.find("\n", i)
+            line, i = (s[i:], len(s)) if nl < 0 else (s[i:nl], nl + 1)
+            if line.strip(" \t") == delimiter:
+                break
+    return i
+
+
+def _paren_end(s: str, j: int) -> int:
+    """Just past the `)` that closes the `(` before j, counting nested
+    parentheses and nothing else, or the end of s when none does."""
+    depth = 1
+    while j < len(s):
+        depth += (s[j] == "(") - (s[j] == ")")
+        j += 1
+        if depth == 0:
+            return j
+    return j
 
 
 def _simple_command(rest: list[str]) -> list[str]:

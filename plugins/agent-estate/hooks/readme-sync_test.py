@@ -85,7 +85,10 @@ class ReadmeSync(unittest.TestCase):
                     "X=\"a\"b gh pr create --fill", "PATH=\"$HOME\"/bin:$PATH gh pr create --fill",
                     "X=a\"b c\" gh pr create --fill", "X= gh pr create --fill",
                     "X=$(pwd) gh pr create --fill", "PATH=$(pwd)/bin:$PATH gh pr create --fill",
-                    "X=$(cat t) gh pr create --fill", "bash -c 'gh pr create --fill'"):
+                    "X=$(cat t) gh pr create --fill", "bash -c 'gh pr create --fill'",
+                    "git commit -m \"Fix heredoc\n\ncat <<EOF now read\"\ngh pr create --fill",
+                    "echo $((1<<N))\ngh pr create --fill",
+                    "echo " + "$(" * 1000 + "x" + ")" * 1000 + "\ngh pr create --fill"):
             self.assertEqual(self.hook(cmd)[0], 2, cmd)
 
     def test_pr_create_found_past_a_long_run_of_quoted_assignments(self):
@@ -104,6 +107,11 @@ class ReadmeSync(unittest.TestCase):
         # Each `<<X` with no X line used to be searched to the end of the text.
         self.commit("init/apply.py")
         self.assertEqual(self.hook("cat <<X\nab\n" * 20000)[0], 0)
+
+    def test_unclosed_deep_substitutions_do_not_crash_the_hook(self):
+        # Review 35, F9: _scan recursed once per `$(`.
+        self.commit("init/apply.py")
+        self.assertEqual(self.hook("echo " + "$(" * 1000 + "\ngh pr create --fill")[0], 0)
 
     def test_unnamed_file_passes(self):
         self.commit("other.txt")
