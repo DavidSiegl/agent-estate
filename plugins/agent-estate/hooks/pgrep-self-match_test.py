@@ -69,6 +69,16 @@ class Refused(unittest.TestCase):
         self.assertRefused('ssh host bash -c "\\"pgrep -f worker\\""')
         self.assertRefused('bash -c -- "pgrep -f worker"')
 
+    def test_shell_options_before_c(self):
+        self.assertRefused('bash -euo pipefail -c "while pgrep -f worker; do sleep 5; done"')
+        self.assertRefused('bash -o pipefail -c "while pgrep -f worker; do sleep 5; done"')
+        self.assertRefused('bash --norc -c "while pgrep -f worker; do sleep 5; done"')
+        self.assertRefused('bash -O extglob -c "while pgrep -f worker; do sleep 5; done"')
+
+    def test_ssh_options_after_the_host(self):
+        self.assertRefused("ssh host -t 'while pgrep -f worker; do sleep 5; done'")
+        self.assertRefused("ssh host -p 22 -o BatchMode=yes pgrep -f worker")
+
     def test_a_call_on_a_later_line(self):
         self.assertRefused("cd /tmp\nwhile pgrep -f worker; do\n  sleep 1\ndone")
 
@@ -99,6 +109,9 @@ class LetThrough(unittest.TestCase):
         self.assertAllowed("gh issue comment 5 --body 'Run `pgrep -f worker` and see'")
         self.assertAllowed("echo 'x $(pgrep -f worker)'")
         self.assertAllowed('echo "x \\$(pgrep -f worker)"')
+
+    def test_a_script_file_given_to_a_shell(self):
+        self.assertAllowed("bash -e script.sh -c 'pgrep -f worker'")
 
     def test_a_heredoc_body(self):
         self.assertAllowed("cat > w.sh <<EOF\nwhile pgrep -f worker; do sleep 1; done\nEOF\nbash w.sh")

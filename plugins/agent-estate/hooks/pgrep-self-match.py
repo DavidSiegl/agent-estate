@@ -30,9 +30,10 @@ simple command: at the start, after a separator or after a keyword such as
 `while`, `if` or `!`, past any `NAME=value` prefixes and past a wrapper that
 runs the rest of its words as a command (sudo, env, nice, timeout, ...) with
 the wrapper's options. Besides the command itself, the scripts it hands to a
-shell are read the same way: the word after `-c` of bash, sh, dash or zsh, the
-words after `eval`, ssh's remote command (the words after the host, joined, as
-ssh joins them) and every `$(...)`, `<(...)` and backtick substitution outside
+shell are read the same way: the script of bash, sh, dash or zsh -c (the first
+word that is not an option), the words after `eval`, ssh's remote command (the
+words after the host and the options around it, joined, as ssh joins them) and
+every `$(...)`, `<(...)` and backtick substitution outside
 single quotes. Text that only mentions pgrep, a commit message say, is none of
 these. A pattern is read as a Python regular expression, which agrees with
 pgrep's extended ones for the literals such loops use. What cannot be read (a
@@ -57,6 +58,9 @@ WRAPPERS = {"sudo": ("CDghpRrtTUu", 0), "env": ("CSu", 0), "nice": ("n", 0), "io
             "timeout": ("ks", 1), "stdbuf": ("ioe", 0), "setsid": ("", 0), "nohup": ("", 0),
             "time": ("fo", 0), "command": ("", 0), "exec": ("a", 0)}
 SSH_VALUED_SHORT = set("BbcDEeFIiJLlmOoPpQRSWw")
+# Options of bash, sh, dash and zsh that take a value: -o pipefail, +O extglob, --rcfile file.
+SHELL_VALUED_SHORT = set("oO")
+SHELL_VALUED_LONG = {"--rcfile", "--init-file"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*\+?=")
 # procps-ng's options that take a value, as a separate word when not attached (`-u 1000`, `-u1000`).
 VALUED_SHORT = set("dgGOpPstuUFrq")
@@ -210,20 +214,13 @@ def patterns(script: str, depth: int = 0) -> list[str]:
             if pattern is not None:
                 found.append(pattern)
         elif name in SHELLS:
-            for j, a in enumerate(rest):
-                if not a.startswith("-") or a.startswith("--"):
-                    break
-                if "c" in a:
-                    script_words = [b for b in rest[j + 1:] if b != "--"]
-                    nested += script_words[:1]
-                    break
+            nested += shell_script(rest)
         elif name == "eval":
             nested.append(" ".join(rest))
         elif name == "ssh":
-            remote = rest[skip_options(rest, SSH_VALUED_SHORT) + 1:]
-            if remote[:1] == ["--"]:
-                remote = remote[1:]
-            nested.append(" ".join(remote))
+            # Options may follow the host as well as precede it, as OpenSSH reads them.
+            after_host = rest[skip_options(rest, SSH_VALUED_SHORT) + 1:]
+            nested.append(" ".join(after_host[skip_options(after_host, SSH_VALUED_SHORT):]))
     if depth < MAX_DEPTH:
         for script in nested:
             found += patterns(script, depth + 1)
@@ -236,6 +233,27 @@ def simple_command(rest: list[str]) -> list[str]:
         if a in SEPARATORS:
             return rest[:i]
     return rest
+
+
+def shell_script(args: list[str]) -> list[str]:
+    """The script a shell runs with -c, given the words after the shell's
+    name: [the script], the first word that is not an option, wherever -c
+    stands among the options; [] without -c or a script."""
+    command = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            i += 1
+            break
+        if a.startswith("--"):
+            i += 2 if a in SHELL_VALUED_LONG else 1
+        elif a[:1] in ("-", "+") and len(a) > 1:
+            command = command or (a[0] == "-" and "c" in a[1:])
+            i += option_width(a, SHELL_VALUED_SHORT)
+        else:
+            break
+    return args[i:i + 1] if command else []
 
 
 def skip_options(args: list[str], valued: set[str]) -> int:
