@@ -24,9 +24,11 @@ PR_CREATE = re.compile(
     r"(?:(?:[{!]|then|do|else|env|command|exec|nohup|time|timeout\s+\S+"
     # A value is a run of quoted parts and unquoted characters, with one way
     # to match each character: overlapping forms make a failed search try 2^n
-    # splits of n assignments (review 35, S3, F5).
-    r"""|\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*)\s+)*"""
-    r"(?:\S*/)?gh\s+(?:(?:-R|--repo)(?:\s+|=)\S+\s+)*pr\s+create\b")
+    # splits of n assignments (review 35, S3, F5). Unquoted characters, like
+    # the directory before gh, stop at the separators the shell ends a word
+    # at, or the search after each separator rescans the rest (F6).
+    r"""|\w+=(?:"[^"]*"|'[^']*'|[^\s"';&|()<>`])*)\s+)*"""
+    r"(?:[^\s;&|(`]*/)?gh\s+(?:(?:-R|--repo)(?:\s+|=)\S+\s+)*pr\s+create\b")
 
 
 def git(root: str, *args: str) -> str:

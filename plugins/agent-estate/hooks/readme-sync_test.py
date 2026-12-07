@@ -90,6 +90,12 @@ class ReadmeSync(unittest.TestCase):
         run = " ".join(f'V{i}="x"' for i in range(40))
         self.assertEqual(self.hook(f"env {run} make test; gh pr create --fill")[0], 2)
 
+    def test_pr_create_found_past_a_long_quote_heavy_heredoc(self):
+        # Review 35, F6: a value that ran on past `;` made the search quadratic.
+        self.commit("init/apply.py")
+        js = 'n="1",m="2";' * 10000
+        self.assertEqual(self.hook(f"cat > f.js <<'X'\n{js}\nX\ngh pr create --fill")[0], 2)
+
     def test_unnamed_file_passes(self):
         self.commit("other.txt")
         self.assertEqual(self.hook()[0], 0)
