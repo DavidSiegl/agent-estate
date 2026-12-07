@@ -85,6 +85,7 @@ failure, or a file rewritten under Claude reaches Claude as additionalContext):
 A single-ticket hook fetches only its own issue when the record names it, and
 gives up after LOCK_WAIT seconds when another sync holds the repo.
 """
+import contextlib
 import difflib
 import fcntl
 import hashlib
@@ -604,8 +605,11 @@ class Repo:
         self._write(self._state_path, json.dumps(self.synced, indent=1, sort_keys=True) + "\n")
 
     def _write(self, path: Path, text: str) -> None:
-        """Replaces path with text atomically, keeping its mode. Refuses a path
-        that resolves outside .scratch/, as through a symlinked directory."""
+        """Replaces path with text atomically, keeping its mode, and makes its
+        directory when missing; raises SyncError when it cannot, leaving path
+        as it was and no temporary file behind (a directory it made stays).
+        Refuses a path that resolves outside .scratch/, as through a symlinked
+        directory."""
         if not path.parent.resolve().is_relative_to(self.scratch.resolve()):
             raise SyncError(f"writing {path}: it lies outside {self.scratch}")
         try:
@@ -617,10 +621,17 @@ class Repo:
                 os.umask(umask)
                 mode = 0o666 & ~umask
             fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-            with os.fdopen(fd, "w") as f:
-                f.write(text)
-            os.chmod(tmp, mode)
-            os.replace(tmp, path)
+            try:
+                with os.fdopen(fd, "w") as f:
+                    f.write(text)
+                os.chmod(tmp, mode)
+                os.replace(tmp, path)
+            except BaseException:
+                # Left behind, each failed write adds one to .scratch/ for good.
+                # Failing that, the write's own error is still the one to report.
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
+                raise
         except OSError as e:
             raise SyncError(f"writing {path}: {e}") from e
 

@@ -3,12 +3,16 @@
 `gh` on PATH that keeps one repo's issues and labels in a JSON file and logs
 every call that changes them."""
 import fcntl
+import importlib.machinery
+import importlib.util
 import json
 import os
 import subprocess
 import tempfile
 import time
+import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 SYNC = Path(__file__).resolve().with_name("ticket-sync.py")
@@ -544,6 +548,28 @@ class TicketSync(unittest.TestCase):
         self.assertIn("symlink", p.stderr)
         self.assertEqual((elsewhere / "feat/issues/01-first.md").read_text(),
                          "# First ticket\n\nStatus: ready-for-agent\n\nDo the thing.\n")
+
+    def test_a_failed_write_leaves_no_temporary_file(self):
+        # 58 empty `..ticket-sync-state.json.*` files once piled up in a checkout's .scratch/:
+        # each failed write left its temporary file behind.
+        loader = importlib.machinery.SourceFileLoader("ticket_sync", str(SYNC))
+        spec = importlib.util.spec_from_loader("ticket_sync", loader)
+        sync = importlib.util.module_from_spec(spec)
+        loader.exec_module(sync)
+        scratch = self.root / ".scratch"
+        target = scratch / "feat/issues/03-in-the-way.md"
+        (target / "child").mkdir(parents=True)  # os.replace cannot put a file over a directory
+        repo = types.SimpleNamespace(scratch=scratch)
+        with self.assertRaises(sync.SyncError):
+            sync.Repo._write(repo, target, "# Third\n")
+        self.assertEqual(sorted(p.name for p in target.parent.iterdir()),
+                         ["01-first.md", "02-second.md", "03-in-the-way.md"])
+        # Removing the temporary file may fail too; the write's own error is the one reported
+        # (review 36, F4).
+        with mock.patch.object(sync.os, "unlink", side_effect=PermissionError("unlink refused")):
+            with self.assertRaises(sync.SyncError) as raised:
+                sync.Repo._write(repo, target, "# Third\n")
+        self.assertIn("Is a directory", str(raised.exception))
 
     def test_hash_in_a_code_fence_is_not_the_title(self):
         self.write("03-fence.md", "Status: needs-info\n\n```sh\n# install deps\nmake\n```\n")

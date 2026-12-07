@@ -130,7 +130,11 @@ has no `Stakes:` line; that has a `Stakes:` line other than `Stakes: normal` or
 parentheses and wrap onto the lines below, and ends at the parenthesis that
 closes it); or that has any line starting with the word Stakes that mentions
 `high`, on it or on the lines its open parenthesis wraps onto (a raise written
-below the original or into it counts). The gate holds such a record to `Audit: pass`, so
+below the original or into it counts). A line with text before the word Stakes
+(a `(`, a bullet) that says normal or low and then nothing but punctuation, such
+as prose wrapped onto `(Stakes: low).`, is not a `Stakes:` line: it neither
+asks for an audit nor stands in for the record's own line. The gate holds a
+record an audit is due for to `Audit: pass`, so
 a forgotten line refuses the push rather than skipping the audit. Role 1 writes
 `Audit: requested` when `Stakes:` is `high`, when a ticket the record names
 carries `Security audit: yes`, or when the user asks for one. If the reviewer
