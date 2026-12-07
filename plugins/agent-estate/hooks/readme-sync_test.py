@@ -69,6 +69,28 @@ class ReadmeSync(unittest.TestCase):
         self.assertIn("init/apply.py", err)
         self.assertIn("README_SYNC=checked", err)
 
+    def json_on_main(self, rel, doc):
+        """Puts doc, as JSON, at rel on main, and switches back to b."""
+        self.git("switch", "-q", "main")
+        self.commit(rel, json.dumps(doc))
+        self.git("switch", "-q", "b")
+        self.git("merge", "-q", "main")
+
+    def test_named_json_raising_only_version_passes(self):
+        # plugin-version.py requires the raise, so it says nothing the README could describe.
+        self.json_on_main("plugins/x/hooks/hooks.json", {"name": "x", "version": "1.0.0"})
+        self.commit("plugins/x/hooks/hooks.json", json.dumps({"name": "x", "version": "1.0.1"}, indent=2))
+        self.assertEqual(self.hook()[0], 0)
+
+    def test_named_json_changing_more_than_version_refused(self):
+        self.json_on_main("plugins/x/hooks/hooks.json", {"name": "x", "version": "1.0.0"})
+        self.commit("plugins/x/hooks/hooks.json", json.dumps({"name": "y", "version": "1.0.1"}))
+        self.assertEqual(self.hook()[0], 2)
+
+    def test_named_file_not_json_refused(self):
+        self.commit("plugins/x/hooks/hooks.json", "not json\n")
+        self.assertEqual(self.hook()[0], 2)
+
     def test_whole_branch_counts(self):
         self.commit("init/apply.py")
         self.commit("other.txt")

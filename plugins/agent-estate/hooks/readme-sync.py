@@ -21,6 +21,9 @@ one of them
     plugins/agent-estate/hooks/hooks.json), or
   - is added or deleted under a named directory, since that may change what
     the README lists there. A file merely modified there is not enough.
+A `.json` file whose only change is its top-level `version` counts as unchanged:
+plugin-version.py makes every pull request that changes a plugin raise the
+version in its plugin.json, which tells the README nothing.
 
 `README_SYNC=checked` in the command lets it through: the README was read and
 still holds. Any unexpected state (no git, not a work tree, unreadable input)
@@ -65,6 +68,20 @@ def changed_files(root: str, base_ref: str, head: str) -> list[tuple[str, str]]:
     return [(fields[i][0], fields[i + 1]) for i in range(0, len(fields) - 1, 2)]
 
 
+def raises_only_version(root: str, base: str, head: str, path: str) -> bool:
+    """True when path is JSON both at base and at head and differs only in its
+    top-level `version`. Raises CalledProcessError when git fails."""
+    try:
+        before, after = (json.loads(git(root, "show", f"{rev}:{path}")) for rev in (base, head))
+    except ValueError:
+        return False
+    if not (isinstance(before, dict) and isinstance(after, dict)):
+        return False
+    before.pop("version", None)
+    after.pop("version", None)
+    return before == after
+
+
 def reasons(files: list[tuple[str, str]], names: set[str]) -> list[str]:
     """One line per changed file the README names, saying which name it matched."""
     lines = []
@@ -96,6 +113,10 @@ def main() -> int:
         files = changed_files(root, base_ref, head)
         if any(path == readme for _, path in files):
             return 0
+        base = git(root, "merge-base", base_ref, head).strip()
+        files = [(status, path) for status, path in files
+                 if not (status == "M" and path.endswith(".json")
+                         and raises_only_version(root, base, head, path))]
         text = subprocess.run(["git", "-C", root, "show", f"{head}:{readme}"], capture_output=True,
                               check=True).stdout.decode(errors="replace")
         found = reasons(files, named_paths(text))
