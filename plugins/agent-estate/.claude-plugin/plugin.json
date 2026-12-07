@@ -1,6 +1,6 @@
 {
   "name": "agent-estate",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "description": "Skills, hooks and an agent for coding agents across repos: a .scratch/ ticket tracker synced to GitHub issues, cross-session review behind a push gate, trunk-based branching, and the Copier template that applies the per-repo setup (tracker, review gate, quality gate).",
   "license": "MIT"
 }
