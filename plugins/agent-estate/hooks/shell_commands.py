@@ -7,9 +7,12 @@ pattern say, is not taken for a call.
 The text is split into words with the shell's quoting (single quotes hold
 everything, double quotes still run `$(...)` and backticks, which open a
 quoting context of their own), with heredoc bodies left out (they are data,
-run later if at all; a heredoc is a `<<WORD` outside quotes and `$((...))`
-arithmetic, and one whose delimiter line never comes runs to the end, as in
-bash) and line breaks as command separators. A command is a
+run later if at all; a heredoc is a `<<WORD`, its word maybe quoted or
+after a backslash, outside quotes and arithmetic, and one whose delimiter line
+never comes runs to the end, as in bash). Arithmetic, `$((...))`, the
+`((...))` command and the older `$[...]`, runs no command and is skipped; as
+in bash, `$((` or `((` is arithmetic only when it closes with `))`, and is
+otherwise a substitution or subshell holding a subshell and line breaks as command separators. A command is a
 simple command's words from its program's name: at the start, after a
 separator or after a keyword such as `while`, `if`, `then` or `!`, past any
 `NAME=value` prefixes and past a wrapper that runs the rest of its words as a
@@ -24,6 +27,7 @@ quote left open ends at the end of the text. Not followed: aliases, functions,
 scripts in files, xargs, and `for`, `case` and `[[`, whose words are taken as a
 command of their own.
 """
+import functools
 import re
 
 SHELLS = {"bash", "sh", "dash", "zsh"}
@@ -42,8 +46,9 @@ SSH_VALUED_SHORT = set("BbcDEeFIiJLlmOoPpQRSWw")
 SHELL_VALUED_SHORT = set("oO")
 SHELL_VALUED_LONG = {"--rcfile", "--init-file"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*\+?=")
-# A heredoc's start and its delimiter word (group 2); `<<<` is a here-string.
-HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z_0-9]*)\1")
+# A heredoc's start and its delimiter word (group 2), quoted or after a
+# backslash or bare; `<<<` is a here-string.
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*\\?(['\"]?)([A-Za-z_][A-Za-z_0-9]*)\1")
 MAX_DEPTH = 3
 # Substitutions nested deeper than this are skipped by counting parentheses,
 # not read, so that no text recurses past Python's stack (review 35, F9).
@@ -134,9 +139,8 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) ->
         """Reads the substitution that starts at start (`$(`, `<(`, `>(` or a
         backtick) and whose body starts at j; records the body, adds the
         substitution's text to the word and returns the index just past it."""
-        if s.startswith("$((", start):
+        if s.startswith("$((", start) and (end := _arithmetic_end(s, start + 3)):
             # Arithmetic, whose `<<` is a shift: no command runs in it.
-            end = _paren_end(s, j)
             buf.append(s[start:end])
             return end
         if s[j - 1] == "(":
@@ -183,6 +187,16 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) ->
         elif s.startswith("$(", i):
             started = True
             i = substitution(i, i + 2)
+        elif s.startswith("$[", i):
+            # The older arithmetic form, as `$((...))`.
+            started = True
+            end = _paren_end(s, i + 2, "[]")
+            buf.append(s[i:end])
+            i = end
+        elif s.startswith("((", i) and not started and (end := _arithmetic_end(s, i + 2)):
+            # The arithmetic command, as `$((...))`.
+            ws.append(s[i:end])
+            i = end
         elif s.startswith(("<(", ">("), i):
             started = True
             i = substitution(i, i + 2)
@@ -242,16 +256,35 @@ def _after_heredoc_bodies(s: str, i: int, delimiters: list[str]) -> int:
     return i
 
 
-def _paren_end(s: str, j: int) -> int:
-    """Just past the `)` that closes the `(` before j, counting nested
-    parentheses and nothing else, or the end of s when none does."""
-    depth = 1
-    while j < len(s):
-        depth += (s[j] == "(") - (s[j] == ")")
-        j += 1
-        if depth == 0:
-            return j
-    return j
+def _arithmetic_end(s: str, j: int) -> int | None:
+    """Just past the `))` that closes the arithmetic whose `((` (or `$((`)
+    ends just before j; None when the `(` nearer j closes on anything but
+    another `)` or never does, and bash reads the text as a subshell inside a
+    subshell or substitution instead."""
+    end = _paren_end(s, j)
+    return end + 1 if s[end:end + 1] == ")" else None
+
+
+def _paren_end(s: str, j: int, pair: str = "()") -> int:
+    """Just past the closing bracket (pair[1]) that closes the opening one
+    (pair[0]) at j - 1, counting nested pairs and nothing else, or the end of
+    s when none does."""
+    return _closers(s, pair).get(j - 1, len(s))
+
+
+@functools.lru_cache(maxsize=8)
+def _closers(s: str, pair: str) -> dict[int, int]:
+    """For each opening bracket in s that a closing one matches, its index ->
+    the index just past that match. Found in one pass and kept per text, so
+    that a run of openers each looking for its match stays linear (a run of
+    unclosed `((` was quadratic)."""
+    stack, ends = [], {}
+    for i, c in enumerate(s):
+        if c == pair[0]:
+            stack.append(i)
+        elif c == pair[1] and stack:
+            ends[stack.pop()] = i + 1
+    return ends
 
 
 def _simple_command(rest: list[str]) -> list[str]:

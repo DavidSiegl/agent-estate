@@ -12,7 +12,8 @@ HOOK = Path(__file__).resolve().parent / "pgrep-self-match.py"
 def run(command):
     """The hook's exit status and stderr for one Bash command."""
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}}
-    r = subprocess.run([HOOK], input=json.dumps(payload), capture_output=True, text=True)
+    # The hook's timeout in hooks.json: past it, the call goes through unchecked.
+    r = subprocess.run([HOOK], input=json.dumps(payload), capture_output=True, text=True, timeout=10)
     return r.returncode, r.stderr
 
 
@@ -87,6 +88,17 @@ class Refused(unittest.TestCase):
         self.assertRefused('git commit -m "see <<EOF"\nwhile pgrep -f foo; do sleep 1; done')
         self.assertRefused("echo $((1<<N))\npgrep -f foo")
         self.assertRefused("cat <<EOF\nbody\nEOF\npgrep -f foo")
+        # The arithmetic command and bash's older $[...] shift too.
+        self.assertRefused("((x<<N))\npgrep -f foo")
+        self.assertRefused("echo $[1<<N]\npgrep -f foo")
+
+    def test_a_command_in_parentheses_inside_a_substitution(self):
+        # `$((` is arithmetic only when it closes with `))`; otherwise it opens
+        # a substitution holding a subshell, as bash reads it.
+        self.assertRefused("echo $((pgrep -f foo) )")
+        self.assertRefused('echo "$((pgrep -f foo); (true))"')
+        # Each `((` looks for its `))`: a run of unclosed ones once took quadratic time.
+        self.assertRefused("((" * 50000 + "\npgrep -f foo")
 
 
 class LetThrough(unittest.TestCase):
@@ -122,6 +134,7 @@ class LetThrough(unittest.TestCase):
     def test_a_heredoc_body(self):
         self.assertAllowed("cat > w.sh <<EOF\nwhile pgrep -f worker; do sleep 1; done\nEOF\nbash w.sh")
         self.assertAllowed("cat > w.sh <<'EOF'\npgrep -f worker\nEOF")
+        self.assertAllowed("cat > w.sh <<\\EOF\npgrep -f worker\nEOF")
 
     def test_options_that_keep_the_shell_out(self):
         self.assertAllowed('while pgrep -A -f "cargo test"; do sleep 1; done')
