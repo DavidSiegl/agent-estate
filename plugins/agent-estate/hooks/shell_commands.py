@@ -9,10 +9,11 @@ everything, double quotes still run `$(...)` and backticks, which open a
 quoting context of their own), with heredoc bodies left out (they are data,
 run later if at all; a heredoc is a `<<WORD`, its word maybe quoted or
 after a backslash, outside quotes and arithmetic, and one whose delimiter line
-never comes runs to the end, as in bash). Arithmetic, `$((...))`, the
-`((...))` command and the older `$[...]`, runs no command and is skipped; as
-in bash, `$((` or `((` is arithmetic only when it closes with `))`, and is
-otherwise a substitution or subshell holding a subshell and line breaks as command separators. A command is a
+never comes runs to the end, as in bash), and line breaks as command
+separators. Arithmetic, `$((...))`, the `((...))` command and the older
+`$[...]`, runs no command of its own and is read only for the substitutions in
+it; as in bash, `$((` or `((` is arithmetic only when it closes with `))`, and
+is otherwise a substitution or subshell holding a subshell. A command is a
 simple command's words from its program's name: at the start, after a
 separator or after a keyword such as `while`, `if`, `then` or `!`, past any
 `NAME=value` prefixes and past a wrapper that runs the rest of its words as a
@@ -118,10 +119,13 @@ def _words(script: str, substitutions: list[str]) -> list[str]:
     return _scan(script, 0, substitutions, False, 0)[0]
 
 
-def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) -> tuple[list[str], int]:
+def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int,
+          arithmetic: bool = False) -> tuple[list[str], int]:
     """The words of s from index i, and the index where they stop: the end of
     s, or, when inside is true (i is just past a `$(`), just past the `)` that
-    closes it. level is how many substitutions enclose i."""
+    closes it. level is how many substitutions and arithmetic bodies enclose
+    i. arithmetic true means s is an arithmetic body, read only for its
+    substitutions: it has no heredocs, comments or arithmetic commands."""
     ws: list[str] = []
     buf: list[str] = []
     started = False  # a word is open, though buf may be empty (`''`)
@@ -135,12 +139,17 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) ->
             buf.clear()
             started = False
 
+    def arithmetic_body(j: int, k: int) -> None:
+        """Records the substitutions in the arithmetic body s[j:k]."""
+        if level < MAX_NESTING:
+            _scan(s[j:k], 0, substitutions, False, level + 1, True)
+
     def substitution(start: int, j: int) -> int:
         """Reads the substitution that starts at start (`$(`, `<(`, `>(` or a
         backtick) and whose body starts at j; records the body, adds the
         substitution's text to the word and returns the index just past it."""
-        if s.startswith("$((", start) and (end := _arithmetic_end(s, start + 3)):
-            # Arithmetic, whose `<<` is a shift: no command runs in it.
+        if s.startswith("$((", start) and (end := _arithmetic_end(s, start + 3, "))")):
+            arithmetic_body(start + 3, end - 2)
             buf.append(s[start:end])
             return end
         if s[j - 1] == "(":
@@ -187,14 +196,13 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) ->
         elif s.startswith("$(", i):
             started = True
             i = substitution(i, i + 2)
-        elif s.startswith("$[", i):
-            # The older arithmetic form, as `$((...))`.
+        elif s.startswith("$[", i) and (end := _arithmetic_end(s, i + 2, "]")):
             started = True
-            end = _paren_end(s, i + 2, "[]")
+            arithmetic_body(i + 2, end - 1)
             buf.append(s[i:end])
             i = end
-        elif s.startswith("((", i) and not started and (end := _arithmetic_end(s, i + 2)):
-            # The arithmetic command, as `$((...))`.
+        elif s.startswith("((", i) and not started and not arithmetic and (end := _arithmetic_end(s, i + 2, "))")):
+            arithmetic_body(i + 2, end - 2)
             ws.append(s[i:end])
             i = end
         elif s.startswith(("<(", ">("), i):
@@ -203,7 +211,7 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) ->
         elif c == "`":
             started = True
             i = substitution(i, i + 1)
-        elif c == "#" and not started:
+        elif c == "#" and not started and not arithmetic:
             end = s.find("\n", i)
             i = len(s) if end < 0 else end
         elif c == "\n":
@@ -211,7 +219,7 @@ def _scan(s: str, i: int, substitutions: list[str], inside: bool, level: int) ->
             ws.append(";")
             i = _after_heredoc_bodies(s, i + 1, heredocs)
             heredocs.clear()
-        elif c == "<" and (m := HEREDOC.match(s, i)):
+        elif c == "<" and not arithmetic and (m := HEREDOC.match(s, i)):
             heredocs.append(m.group(2))
             buf.append(m.group(0))
             started = True
@@ -256,33 +264,63 @@ def _after_heredoc_bodies(s: str, i: int, delimiters: list[str]) -> int:
     return i
 
 
-def _arithmetic_end(s: str, j: int) -> int | None:
-    """Just past the `))` that closes the arithmetic whose `((` (or `$((`)
-    ends just before j; None when the `(` nearer j closes on anything but
-    another `)` or never does, and bash reads the text as a subshell inside a
-    subshell or substitution instead."""
-    end = _paren_end(s, j)
-    return end + 1 if s[end:end + 1] == ")" else None
+def _arithmetic_end(s: str, j: int, closer: str) -> int | None:
+    """Just past the end of the arithmetic whose body starts at j: the `))`
+    (closer "))", after `((` or `$((`) or `]` (closer "]", after `$[`) that
+    closes it, counting nested brackets of its kind and skipping quoted text
+    and backtick substitutions. None when it never comes, when its brackets
+    nest more than MAX_NESTING deep, or when a `)` alone closes the `((`, which
+    bash then reads as a subshell inside a subshell or substitution.
+
+    This only scans forward, never through _scan, so that reading a text that
+    is not arithmetic after all costs no more than the scan; and the nesting
+    bound keeps a run of unclosed `((`, each looking for its end, linear."""
+    opener, close = ("(", ")") if closer == "))" else ("[", "]")
+    depth = 0
+    i = j
+    while i < len(s):
+        c = s[i]
+        if c == "\\":
+            i += 1
+        elif c in "'`":
+            i = s.find(c, i + 1)
+            if i < 0:
+                return None
+        elif c == '"':
+            i += 1
+            while i < len(s) and s[i] != '"':
+                i += 2 if s[i] == "\\" else 1
+        elif c == opener:
+            depth += 1
+            if depth > MAX_NESTING:
+                return None
+        elif c == close:
+            if depth == 0:
+                if closer == "]":
+                    return i + 1
+                return i + 2 if s.startswith("))", i) else None
+            depth -= 1
+        i += 1
+    return None
 
 
-def _paren_end(s: str, j: int, pair: str = "()") -> int:
-    """Just past the closing bracket (pair[1]) that closes the opening one
-    (pair[0]) at j - 1, counting nested pairs and nothing else, or the end of
-    s when none does."""
-    return _closers(s, pair).get(j - 1, len(s))
+def _paren_end(s: str, j: int) -> int:
+    """Just past the `)` that closes the `(` at j - 1, counting nested
+    parentheses and nothing else, or the end of s when none does."""
+    return _closers(s).get(j - 1, len(s))
 
 
 @functools.lru_cache(maxsize=8)
-def _closers(s: str, pair: str) -> dict[int, int]:
-    """For each opening bracket in s that a closing one matches, its index ->
-    the index just past that match. Found in one pass and kept per text, so
-    that a run of openers each looking for its match stays linear (a run of
-    unclosed `((` was quadratic)."""
+def _closers(s: str) -> dict[int, int]:
+    """For each `(` in s that a `)` matches, its index -> the index just past
+    that match. Found in one pass and kept per text, so that the
+    substitutions nested past MAX_NESTING, each looking for its match, stay
+    linear."""
     stack, ends = [], {}
     for i, c in enumerate(s):
-        if c == pair[0]:
+        if c == "(":
             stack.append(i)
-        elif c == pair[1] and stack:
+        elif c == ")" and stack:
             ends[stack.pop()] = i + 1
     return ends
 

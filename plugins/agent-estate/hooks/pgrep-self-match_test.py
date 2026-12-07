@@ -99,6 +99,20 @@ class Refused(unittest.TestCase):
         self.assertRefused('echo "$((pgrep -f foo); (true))"')
         # Each `((` looks for its `))`: a run of unclosed ones once took quadratic time.
         self.assertRefused("((" * 50000 + "\npgrep -f foo")
+        self.assertRefused("(( (x) " * 20000 + "\npgrep -f foo")
+
+    def test_a_substitution_inside_arithmetic(self):
+        # Arithmetic runs no command of its own, but bash still runs the
+        # substitutions in it (review 36, F1).
+        self.assertRefused("while (( $(pgrep -fc foo) > 0 )); do sleep 1; done")
+        self.assertRefused("echo $[ $(pgrep -fc foo) + 1 ]")
+        self.assertRefused('echo $(( "$(pgrep -fc foo)" + 1 ))')
+
+    def test_a_bracket_in_quotes_inside_arithmetic(self):
+        # A quoted bracket does not close the arithmetic (review 36, F3).
+        self.assertRefused('echo $[ "]" ]; pgrep -f foo')
+        self.assertRefused('((echo "))"); pgrep -f foo)')
+        self.assertRefused("echo $(( ')' )); pgrep -f foo")
 
 
 class LetThrough(unittest.TestCase):
