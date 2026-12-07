@@ -164,6 +164,17 @@ printf -- '---\nStakes: normal (x)\nHead: %s\nVerdict: pass\n\nStakes table bar,
     > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:stakes-prose
 g -C "$R" push -q origin :stakes-prose
+# Prose that mentions the stakes behind a parenthesis or a bullet, saying low or normal, is
+# prose too: a reviewer's wrapped "(Stakes: low)." once demanded an audit. It is not the
+# record's own line, so it cannot stand in for one, and any other value still wants the audit.
+printf 'Stakes: low (x)\nHead: %s\nVerdict: pass\n\n## Round 1\n\nThe change is small\n(Stakes: low). Nothing else.\n- Stakes: normal, as opened\n' "$B" \
+    > "$T/repo/.scratch/reviews/02-b.md"
+check 0 "$R" origin b:stakes-quoted
+g -C "$R" push -q origin :stakes-quoted
+printf -- '- Stakes: low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:stakes-only-quoted
+printf 'Stakes: low (x)\nHead: %s\nVerdict: pass\n\n(Stakes: critical)\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:stakes-quoted-other
 # A raise written without the colon still wants the audit.
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n**Stakes** -> high (raised)\n' "$B" \
     > "$T/repo/.scratch/reviews/02-b.md"
