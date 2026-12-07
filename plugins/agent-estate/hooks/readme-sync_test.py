@@ -49,7 +49,8 @@ class ReadmeSync(unittest.TestCase):
 
     def hook(self, cmd=PR, cwd=None):
         payload = json.dumps({"tool_input": {"command": cmd}, "cwd": str(cwd or self.root)})
-        r = subprocess.run([HOOK], input=payload, capture_output=True, text=True)
+        # hooks.json gives the hook 10 s; past that Claude Code lets the command through.
+        r = subprocess.run([HOOK], input=payload, capture_output=True, text=True, timeout=10)
         return r.returncode, r.stderr
 
     def test_other_commands_pass(self):
@@ -57,6 +58,60 @@ class ReadmeSync(unittest.TestCase):
         self.assertEqual(self.hook("git commit -m x")[0], 0)
         self.assertEqual(self.hook("gh pr view")[0], 0)
         self.assertEqual(self.hook("git push -u origin b")[0], 0)
+
+    def test_command_only_mentioning_pr_create_passes(self):
+        self.commit("init/apply.py")
+        for cmd in ("git commit -m 'refused 9 gh pr create calls'",
+                    "gh issue create --title 'flaky pr create'",
+                    "grep -n 'gh pr create' hooks/*.py",
+                    "python3 -c 'print(\"gh pr create\")'",
+                    "git commit -m \"fix; gh pr create later\"",
+                    "cat > f <<'X'\ngh pr create --fill\nX"):
+            self.assertEqual(self.hook(cmd)[0], 0, cmd)
+
+    def test_pr_create_found_where_a_command_starts(self):
+        self.commit("init/apply.py")
+        for cmd in ("cd /x && gh pr create --fill", "git push -u origin b; gh pr create --fill",
+                    "git push -u origin b 2>&1 | tail -3 && gh pr create --fill",
+                    "true\ngh pr create --fill", "GH_REPO=o/r gh pr create --fill",
+                    "url=$(gh pr create --fill)", "gh  pr  create --fill",
+                    "gh -R o/r pr create --fill", "gh --repo o/r pr create --fill",
+                    "gh --repo=o/r pr create --fill", "env GH_REPO=o/r gh pr create --fill",
+                    "command gh pr create --fill", "/usr/bin/gh pr create --fill",
+                    "time gh pr create --fill", "timeout 60 gh pr create --fill",
+                    "if true; then gh pr create --fill; fi", "{ gh pr create --fill; }",
+                    "! gh pr create --fill", "for r in a; do gh pr create --fill; done",
+                    "X=\"a b\" gh pr create --fill", "X='a b' gh pr create --fill",
+                    "X=\"a\"b gh pr create --fill", "PATH=\"$HOME\"/bin:$PATH gh pr create --fill",
+                    "X=a\"b c\" gh pr create --fill", "X= gh pr create --fill",
+                    "X=$(pwd) gh pr create --fill", "PATH=$(pwd)/bin:$PATH gh pr create --fill",
+                    "X=$(cat t) gh pr create --fill", "bash -c 'gh pr create --fill'",
+                    "git commit -m \"Fix heredoc\n\ncat <<EOF now read\"\ngh pr create --fill",
+                    "echo $((1<<N))\ngh pr create --fill",
+                    "echo " + "$(" * 1000 + "x" + ")" * 1000 + "\ngh pr create --fill"):
+            self.assertEqual(self.hook(cmd)[0], 2, cmd)
+
+    def test_pr_create_found_past_a_long_run_of_quoted_assignments(self):
+        # Review 35, S3: a value both quoted and \S* backtracked 2^n ways.
+        self.commit("init/apply.py")
+        run = " ".join(f'V{i}="x"' for i in range(40))
+        self.assertEqual(self.hook(f"env {run} make test; gh pr create --fill")[0], 2)
+
+    def test_pr_create_found_past_a_long_quote_heavy_heredoc(self):
+        # Review 35, F6: a value that ran on past `;` made the search quadratic.
+        self.commit("init/apply.py")
+        js = 'n="1",m="2";' * 10000
+        self.assertEqual(self.hook(f"cat > f.js <<'X'\n{js}\nX\ngh pr create --fill")[0], 2)
+
+    def test_many_unterminated_heredocs_pass_in_time(self):
+        # Each `<<X` with no X line used to be searched to the end of the text.
+        self.commit("init/apply.py")
+        self.assertEqual(self.hook("cat <<X\nab\n" * 20000)[0], 0)
+
+    def test_unclosed_deep_substitutions_do_not_crash_the_hook(self):
+        # Review 35, F9: _scan recursed once per `$(`.
+        self.commit("init/apply.py")
+        self.assertEqual(self.hook("echo " + "$(" * 1000 + "\ngh pr create --fill")[0], 0)
 
     def test_unnamed_file_passes(self):
         self.commit("other.txt")
@@ -68,6 +123,28 @@ class ReadmeSync(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("init/apply.py", err)
         self.assertIn("README_SYNC=checked", err)
+
+    def json_on_main(self, rel, doc):
+        """Puts doc, as JSON, at rel on main, and switches back to b."""
+        self.git("switch", "-q", "main")
+        self.commit(rel, json.dumps(doc))
+        self.git("switch", "-q", "b")
+        self.git("merge", "-q", "main")
+
+    def test_named_json_raising_only_version_passes(self):
+        # plugin-version.py requires the raise, so it says nothing the README could describe.
+        self.json_on_main("plugins/x/hooks/hooks.json", {"name": "x", "version": "1.0.0"})
+        self.commit("plugins/x/hooks/hooks.json", json.dumps({"name": "x", "version": "1.0.1"}, indent=2))
+        self.assertEqual(self.hook()[0], 0)
+
+    def test_named_json_changing_more_than_version_refused(self):
+        self.json_on_main("plugins/x/hooks/hooks.json", {"name": "x", "version": "1.0.0"})
+        self.commit("plugins/x/hooks/hooks.json", json.dumps({"name": "y", "version": "1.0.1"}))
+        self.assertEqual(self.hook()[0], 2)
+
+    def test_named_file_not_json_refused(self):
+        self.commit("plugins/x/hooks/hooks.json", "not json\n")
+        self.assertEqual(self.hook()[0], 2)
 
     def test_whole_branch_counts(self):
         self.commit("init/apply.py")

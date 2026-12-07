@@ -258,7 +258,9 @@ def bash_refusal(cmd: str) -> str | None:
                 "Write a record's or ticket's Head:, Verdict:, Audit:, Accepted: and Dispatch: lines with "
                 "the Edit or Write tool, where the record-guard hook checks who owns them and leaves the "
                 "receipt the review gate needs. (A text match: if the command only reads them, split the "
-                "write out of it.)")
+                "write out of it. If it only quotes them, in a pull request's description or a commit "
+                "message, write that text to a file with the Write tool and pass the file: "
+                "gh pr create --body-file, git commit -F.)")
     return None
 
 

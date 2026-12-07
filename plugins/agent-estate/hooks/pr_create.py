@@ -2,15 +2,15 @@
 (readme-sync.py, plugin-version.py) share: recognising a Claude `gh pr create`
 into the default branch, and the range of commits it would propose.
 
-The match is plain text, as in no-verify-push.sh: the repo is the hook's cwd,
-and a pull request opened any other way than a literal `gh pr create` is not
-seen.
+A `gh pr create` is a command (shell_commands.py says how a command is read)
+whose program is gh, with `pr create` its first words past gh's -R/--repo
+option. The repo is the hook's cwd. A pull request opened any other way is not
+seen: through an alias, a script in a file or xargs, with another gh option
+before `pr`, or through the API.
 """
-import re
-import shlex
 import subprocess
 
-PR_CREATE = re.compile(r"\bgh\b[^;&|\n]*\bpr\s+create\b")
+from shell_commands import commands
 
 
 def git(root: str, *args: str) -> str:
@@ -26,13 +26,13 @@ def pull_request_range(payload: dict) -> tuple[str, str, str] | None:
     repo at its `cwd`; None otherwise. The pull request's changes are
     `BASE_REF...HEAD_REF`.
 
-    The pull request's base is `--base`/`-B` from the command, else the default
-    branch (origin/HEAD, else `main`); a base other than the default branch
-    gives None. The base ref is origin/<base> when it exists, else the local
-    <base>, else None. The head is `--head`/`-H` from the command, an `owner:`
-    prefix dropped, as the local branch of that name, else origin/<head>, else
-    None; with no `--head` it is `HEAD`, the cwd's checkout, which is what
-    `gh` proposes then. Malformed input and any git failure (no git, not a work
+    The pull request's base is `--base`/`-B` of the `gh pr create`, else the
+    default branch (origin/HEAD, else `main`); a base other than the default
+    branch gives None. The base ref is origin/<base> when it exists, else the
+    local <base>, else None. The head is its `--head`/`-H`, an `owner:` prefix
+    dropped, as the local branch of that name, else origin/<head>, else None;
+    with no `--head` it is `HEAD`, the cwd's checkout, which is what `gh`
+    proposes then. Malformed input and any git failure (no git, not a work
     tree) give None too, so a hook built on this lets the command through
     whenever it cannot tell.
     """
@@ -41,15 +41,16 @@ def pull_request_range(payload: dict) -> tuple[str, str, str] | None:
         cwd = payload.get("cwd") or "."
     except AttributeError:
         return None
-    if not PR_CREATE.search(cmd):
+    args = _pr_create_args(cmd)
+    if args is None:
         return None
     try:
         root = git(cwd, "rev-parse", "--show-toplevel").strip()
         default = _default_branch(root)
-        if (_option(cmd, "--base", "-B") or default) != default:
+        if (_option(args, "--base", "-B") or default) != default:
             return None
         base = next((r for r in (f"origin/{default}", default) if _has_ref(root, r)), None)
-        named = _option(cmd, "--head", "-H")
+        named = _option(args, "--head", "-H")
         if named is None:
             head = "HEAD"
         else:
@@ -61,21 +62,31 @@ def pull_request_range(payload: dict) -> tuple[str, str, str] | None:
     return (root, base, head) if base and head else None
 
 
+def _pr_create_args(command: str) -> list[str] | None:
+    """The words after `create` of command's first `gh pr create`, or None
+    when it runs none."""
+    for words in commands(command):
+        if words[0].rsplit("/", 1)[-1] != "gh":
+            continue
+        i = 1
+        while i < len(words) and (words[i] in ("-R", "--repo") or words[i].startswith(("-R", "--repo="))):
+            i += 2 if words[i] in ("-R", "--repo") else 1
+        if words[i:i + 2] == ["pr", "create"]:
+            return words[i + 2:]
+    return None
+
+
 def _has_ref(root: str, ref: str) -> bool:
     return subprocess.run(["git", "-C", root, "rev-parse", "--verify", "-q", ref + "^{commit}"],
                           capture_output=True).returncode == 0
 
 
-def _option(cmd: str, long: str, short: str) -> str | None:
-    """The value the command gives option long (or short), or None when it
-    gives none."""
-    try:
-        words = shlex.split(cmd)
-    except ValueError:
-        words = cmd.split()
-    for i, w in enumerate(words):
-        if w in (long, short) and i + 1 < len(words):
-            return words[i + 1]
+def _option(args: list[str], long: str, short: str) -> str | None:
+    """The value args give option long (or short), or None when they give
+    none."""
+    for i, w in enumerate(args):
+        if w in (long, short) and i + 1 < len(args):
+            return args[i + 1]
         if w.startswith(long + "="):
             return w.removeprefix(long + "=")
     return None
