@@ -71,7 +71,14 @@ class ReadmeSync(unittest.TestCase):
         for cmd in ("cd /x && gh pr create --fill", "git push -u origin b; gh pr create --fill",
                     "git push -u origin b 2>&1 | tail -3 && gh pr create --fill",
                     "true\ngh pr create --fill", "GH_REPO=o/r gh pr create --fill",
-                    "url=$(gh pr create --fill)", "gh  pr  create --fill"):
+                    "url=$(gh pr create --fill)", "gh  pr  create --fill",
+                    "gh -R o/r pr create --fill", "gh --repo o/r pr create --fill",
+                    "gh --repo=o/r pr create --fill", "env GH_REPO=o/r gh pr create --fill",
+                    "command gh pr create --fill", "/usr/bin/gh pr create --fill",
+                    "time gh pr create --fill", "timeout 60 gh pr create --fill",
+                    "if true; then gh pr create --fill; fi", "{ gh pr create --fill; }",
+                    "! gh pr create --fill", "for r in a; do gh pr create --fill; done",
+                    "X=\"a b\" gh pr create --fill", "X='a b' gh pr create --fill"):
             self.assertEqual(self.hook(cmd)[0], 2, cmd)
 
     def test_unnamed_file_passes(self):

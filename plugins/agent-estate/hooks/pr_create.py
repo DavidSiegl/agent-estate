@@ -3,17 +3,27 @@
 into the default branch, and the range of commits it would propose.
 
 The match is plain text, as in no-verify-push.sh: the repo is the hook's cwd,
-and a pull request opened any other way than a literal `gh pr create` is not
-seen.
+and a pull request opened any other way than a `gh pr create` that starts a
+command (PR_CREATE says what may stand before it) is not seen: through an
+alias, a script, `bash -c`, `sudo` or `xargs`, or with gh flags other than
+-R/--repo before `pr`.
 """
 import re
 import shlex
 import subprocess
 
 # `gh pr create` where a command starts: at the top, or after a separator,
-# a pipe, `(` or a backtick, past any VAR=value prefixes. A mention inside a
-# quoted argument (a commit message, a grep pattern) does not count.
-PR_CREATE = re.compile(r"(?:^|[;&|\n(`])\s*(?:\w+=\S*\s+)*gh\s+pr\s+create\b")
+# a pipe, `(` or a backtick. Before gh may stand VAR=value assignments
+# (quoted values too), the words that run the next one as a command (`{`,
+# `!`, then, do, else, env, command, exec, nohup, time, `timeout N`) and a
+# directory; between gh and pr, its -R/--repo flag. A mention inside a quoted
+# argument (a commit message, a grep pattern) does not count. Review 35
+# round 2 (S2, F4) lists the forms.
+PR_CREATE = re.compile(
+    r"(?:^|[;&|\n(`])\s*"
+    r"(?:(?:[{!]|then|do|else|env|command|exec|nohup|time|timeout\s+\S+"
+    r"""|\w+=(?:"[^"]*"|'[^']*'|\S*))\s+)*"""
+    r"(?:\S*/)?gh\s+(?:(?:-R|--repo)(?:\s+|=)\S+\s+)*pr\s+create\b")
 
 
 def git(root: str, *args: str) -> str:
