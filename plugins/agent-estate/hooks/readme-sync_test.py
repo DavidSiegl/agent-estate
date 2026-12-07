@@ -79,7 +79,9 @@ class ReadmeSync(unittest.TestCase):
                     "time gh pr create --fill", "timeout 60 gh pr create --fill",
                     "if true; then gh pr create --fill; fi", "{ gh pr create --fill; }",
                     "! gh pr create --fill", "for r in a; do gh pr create --fill; done",
-                    "X=\"a b\" gh pr create --fill", "X='a b' gh pr create --fill"):
+                    "X=\"a b\" gh pr create --fill", "X='a b' gh pr create --fill",
+                    "X=\"a\"b gh pr create --fill", "PATH=\"$HOME\"/bin:$PATH gh pr create --fill",
+                    "X=a\"b c\" gh pr create --fill", "X= gh pr create --fill"):
             self.assertEqual(self.hook(cmd)[0], 2, cmd)
 
     def test_pr_create_found_past_a_long_run_of_quoted_assignments(self):
