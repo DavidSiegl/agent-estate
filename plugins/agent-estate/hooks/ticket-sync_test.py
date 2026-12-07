@@ -12,6 +12,7 @@ import tempfile
 import time
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 SYNC = Path(__file__).resolve().with_name("ticket-sync.py")
@@ -563,6 +564,12 @@ class TicketSync(unittest.TestCase):
             sync.Repo._write(repo, target, "# Third\n")
         self.assertEqual(sorted(p.name for p in target.parent.iterdir()),
                          ["01-first.md", "02-second.md", "03-in-the-way.md"])
+        # Removing the temporary file may fail too; the write's own error is the one reported
+        # (review 36, F4).
+        with mock.patch.object(sync.os, "unlink", side_effect=PermissionError("unlink refused")):
+            with self.assertRaises(sync.SyncError) as raised:
+                sync.Repo._write(repo, target, "# Third\n")
+        self.assertIn("Is a directory", str(raised.exception))
 
     def test_hash_in_a_code_fence_is_not_the_title(self):
         self.write("03-fence.md", "Status: needs-info\n\n```sh\n# install deps\nmake\n```\n")
