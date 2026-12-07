@@ -134,14 +134,17 @@ def low_stakes(text: str) -> bool:
     included, is taken as high: an audit skipped by a line the gate misread is
     the failure that matters. Prose is ignored: a block without the colon that
     does not mention high, and one with text before its first word (a `(`, a
-    bullet) whose value is normal or low, such as a reviewer's sentence wrapped
-    onto `(Stakes: low).`; neither can stand in for the record's own line."""
+    bullet) whose value is normal or low with nothing but punctuation after it,
+    such as a reviewer's sentence wrapped onto `(Stakes: low).`; neither can
+    stand in for the record's own line. A prefixed block with words after its
+    value (`- Stakes: low -> critical`) is no such prose and wants the audit."""
     blocks = stakes_blocks(text)
     if any(re.search(r"\bhigh\b", block, re.I) for block in blocks):
         return False
     keyed = [block for block in blocks
              if re.match(r"(?:[^\w\n]|_)*stakes[^\w\n:]*:", block, re.I)
-             and not re.match(r"(?:[^\w\n]|_)+stakes[^\w\n:]*:[^\w\n]*(?:normal|low)\b", block, re.I)]
+             and not re.fullmatch(r"(?:[^\w\n]|_)+stakes[^\w\n:]*:[^\w\n]*(?:normal|low)(?:\W|_)*",
+                                  block, re.I)]
     for block in keyed:
         stated = re.fullmatch(r"Stakes:[ \t]*(?:normal|low)[ \t]*(\(.*)?", block.rstrip(" \t\r"), re.I | re.S)
         if not stated:

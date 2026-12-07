@@ -164,10 +164,11 @@ printf -- '---\nStakes: normal (x)\nHead: %s\nVerdict: pass\n\nStakes table bar,
     > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:stakes-prose
 g -C "$R" push -q origin :stakes-prose
-# Prose that mentions the stakes behind a parenthesis or a bullet, saying low or normal, is
-# prose too: a reviewer's wrapped "(Stakes: low)." once demanded an audit. It is not the
-# record's own line, so it cannot stand in for one, and any other value still wants the audit.
-printf 'Stakes: low (x)\nHead: %s\nVerdict: pass\n\n## Round 1\n\nThe change is small\n(Stakes: low). Nothing else.\n- Stakes: normal, as opened\n' "$B" \
+# Prose that mentions the stakes behind a parenthesis or a bullet, saying low or normal and
+# nothing more, is prose too: a reviewer's wrapped "(Stakes: low)." once demanded an audit. It
+# is not the record's own line, so it cannot stand in for one, and any other value, or more
+# words after low or normal (a raise that starts with them), still wants the audit (review 36, F2).
+printf 'Stakes: low (x)\nHead: %s\nVerdict: pass\n\n## Round 1\n\nThe change is small\n(Stakes: low).\nNothing else.\n- Stakes: normal.\n' "$B" \
     > "$T/repo/.scratch/reviews/02-b.md"
 check 0 "$R" origin b:stakes-quoted
 g -C "$R" push -q origin :stakes-quoted
@@ -175,6 +176,12 @@ printf -- '- Stakes: low (x)\nHead: %s\nVerdict: pass\n' "$B" > "$T/repo/.scratc
 check 1 "$R" origin b:stakes-only-quoted
 printf 'Stakes: low (x)\nHead: %s\nVerdict: pass\n\n(Stakes: critical)\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
 check 1 "$R" origin b:stakes-quoted-other
+printf 'Stakes: low (x)\nHead: %s\nVerdict: pass\n\n- Stakes: low -> critical, touches auth\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:stakes-quoted-raise
+printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n(Stakes: normal, should be raised: a deploy)\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:stakes-quoted-reason
+printf 'Stakes: low (x)\nHead: %s\nVerdict: pass\n\n**Stakes:** normal; raised to security\n' "$B" > "$T/repo/.scratch/reviews/02-b.md"
+check 1 "$R" origin b:stakes-bold-raise
 # A raise written without the colon still wants the audit.
 printf 'Stakes: normal (x)\nHead: %s\nVerdict: pass\n\n**Stakes** -> high (raised)\n' "$B" \
     > "$T/repo/.scratch/reviews/02-b.md"
