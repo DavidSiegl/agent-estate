@@ -179,13 +179,21 @@ class RecordGuard(unittest.TestCase):
             "claude -p '/cross-review r.md' --output-format stream-json > \"$LOG\" 2> \"$LOG.err\"",
             "git commit -m 'Head: moves -> the fix'",
             "grep -c '^Verdict:' r.md >> /dev/null",
-            # A pull request's description may quote the record it passed.
-            "cat > \"$T/pr.md\" <<'EOF'\nCross-review 34: `Verdict: pass` at d4055d9.\nEOF\n"
-            "gh pr create --base main --body-file \"$T/pr.md\"",
-            "gh pr create --title x --body \"$(printf 'python tests; Head: %s, Audit: pass' x)\"",
         ]
         for cmd in allowed:
             self.assertEqual(self.hook("Bash", {"command": cmd}, "implementer")[0], 0, cmd)
+
+    def test_a_description_quoting_a_record_is_sent_to_the_write_tool(self):
+        # The guard cannot tell a quoted line from a write, so a pull request
+        # opened in the same command as a write gets no pass (review 35, S1, F1).
+        for cmd in ("cat > \"$T/pr.md\" <<'EOF'\nReview 34: `Verdict: pass` at d4055d9.\nEOF\n"
+                    "gh pr create --body-file \"$T/pr.md\"",
+                    "sed -i 's/^Accepted:.*/Accepted: yes/' t.md && gh pr create --help",
+                    "sed -i '/^Audit:/d' r.md # gh pr create"):
+            rc, err = self.hook("Bash", {"command": cmd}, "implementer")
+            self.assertEqual(rc, 2, cmd)
+            self.assertIn("--body-file", err)
+            self.assertIn("git commit -F", err)
 
     def test_accepted_by_bash_is_the_leads_alone(self):
         cmd = "sed -i 's/^Accepted: not yet/Accepted: yes/' t.md"

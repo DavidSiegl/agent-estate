@@ -1,8 +1,6 @@
 """What the PreToolUse(Bash) hooks that check a pull request before it opens
 (readme-sync.py, plugin-version.py) share: recognising a Claude `gh pr create`
 into the default branch, and the range of commits it would propose.
-record-guard.py uses PR_CREATE alone, to let a pull request's description
-quote a record.
 
 The match is plain text, as in no-verify-push.sh: the repo is the hook's cwd,
 and a pull request opened any other way than a literal `gh pr create` is not
@@ -12,7 +10,10 @@ import re
 import shlex
 import subprocess
 
-PR_CREATE = re.compile(r"\bgh\b[^;&|\n]*\bpr\s+create\b")
+# `gh pr create` where a command starts: at the top, or after a separator,
+# a pipe, `(` or a backtick, past any VAR=value prefixes. A mention inside a
+# quoted argument (a commit message, a grep pattern) does not count.
+PR_CREATE = re.compile(r"(?:^|[;&|\n(`])\s*(?:\w+=\S*\s+)*gh\s+pr\s+create\b")
 
 
 def git(root: str, *args: str) -> str:

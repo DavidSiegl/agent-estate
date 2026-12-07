@@ -21,9 +21,11 @@ one of them
     plugins/agent-estate/hooks/hooks.json), or
   - is added or deleted under a named directory, since that may change what
     the README lists there. A file merely modified there is not enough.
-A `.json` file whose only change is its top-level `version` counts as unchanged:
+A named `.json` file counts as unchanged when, parsed, it differs only in its
+top-level `version` (so layout and key order do not count either):
 plugin-version.py makes every pull request that changes a plugin raise the
-version in its plugin.json, which tells the README nothing.
+version in its plugin.json, which tells the README nothing, and the same holds
+for any other manifest's version.
 
 `README_SYNC=checked` in the command lets it through: the README was read and
 still holds. Any unexpected state (no git, not a work tree, unreadable input)

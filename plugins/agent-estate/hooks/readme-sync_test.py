@@ -58,6 +58,22 @@ class ReadmeSync(unittest.TestCase):
         self.assertEqual(self.hook("gh pr view")[0], 0)
         self.assertEqual(self.hook("git push -u origin b")[0], 0)
 
+    def test_command_only_mentioning_pr_create_passes(self):
+        self.commit("init/apply.py")
+        for cmd in ("git commit -m 'refused 9 gh pr create calls'",
+                    "gh issue create --title 'flaky pr create'",
+                    "grep -n 'gh pr create' hooks/*.py",
+                    "python3 -c 'print(\"gh pr create\")'"):
+            self.assertEqual(self.hook(cmd)[0], 0, cmd)
+
+    def test_pr_create_found_where_a_command_starts(self):
+        self.commit("init/apply.py")
+        for cmd in ("cd /x && gh pr create --fill", "git push -u origin b; gh pr create --fill",
+                    "git push -u origin b 2>&1 | tail -3 && gh pr create --fill",
+                    "true\ngh pr create --fill", "GH_REPO=o/r gh pr create --fill",
+                    "url=$(gh pr create --fill)", "gh  pr  create --fill"):
+            self.assertEqual(self.hook(cmd)[0], 2, cmd)
+
     def test_unnamed_file_passes(self):
         self.commit("other.txt")
         self.assertEqual(self.hook()[0], 0)
