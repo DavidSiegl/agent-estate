@@ -51,6 +51,24 @@ class Refused(unittest.TestCase):
         self.assertRefused("while pgrep >/dev/null -f worker; do sleep 1; done")
         self.assertRefused("while pgrep 2> /dev/null -f worker; do sleep 1; done")
 
+    def test_quotes_inside_a_substitution(self):
+        self.assertRefused('while [ "$(pgrep -f "cargo test")" ]; do sleep 1; done')
+
+    def test_behind_an_assignment_or_a_wrapper(self):
+        self.assertRefused("x=1 pgrep -f worker")
+        self.assertRefused("sudo -u agent pgrep -f worker")
+        self.assertRefused("env A=1 pgrep -f worker")
+        self.assertRefused("nice -n 5 pgrep -f worker")
+        self.assertRefused('timeout 600 bash -c "while pgrep -f worker; do sleep 5; done"')
+        self.assertRefused('timeout -k 5 600 bash -c "while pgrep -f worker; do sleep 5; done"')
+
+    def test_an_unquoted_ssh_remote_command(self):
+        self.assertRefused("ssh host pgrep -f worker")
+        self.assertRefused("ssh -p 22 host pgrep -f worker")
+        self.assertRefused("ssh host -- pgrep -f worker")
+        self.assertRefused('ssh host bash -c "\\"pgrep -f worker\\""')
+        self.assertRefused('bash -c -- "pgrep -f worker"')
+
     def test_a_call_on_a_later_line(self):
         self.assertRefused("cd /tmp\nwhile pgrep -f worker; do\n  sleep 1\ndone")
 
@@ -75,6 +93,12 @@ class LetThrough(unittest.TestCase):
         self.assertAllowed("man pgrep")
         self.assertAllowed('git commit -m "A hook refuses a pgrep -f or pkill -f whose pattern matches"')
         self.assertAllowed('echo "use pgrep -f foo"')
+
+    def test_substitutions_in_single_quotes(self):
+        self.assertAllowed("git commit -m 'The hook refuses `pgrep -f worker` in a loop'")
+        self.assertAllowed("gh issue comment 5 --body 'Run `pgrep -f worker` and see'")
+        self.assertAllowed("echo 'x $(pgrep -f worker)'")
+        self.assertAllowed('echo "x \\$(pgrep -f worker)"')
 
     def test_a_heredoc_body(self):
         self.assertAllowed("cat > w.sh <<EOF\nwhile pgrep -f worker; do sleep 1; done\nEOF\nbash w.sh")
