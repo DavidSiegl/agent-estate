@@ -51,9 +51,12 @@ record's three for every role, since a reviewer writing its verdict through
 Bash would leave no receipt) or the receipts directory, and also has a
 write-shaped part: a `>` or `>>` redirect to anything but /dev/null or
 another descriptor, `sed -i`, `perl -i`, `tee`, or the word python, node or
-ruby anywhere (an inline script). A text match, not a parser, like
-no-verify-push.sh: a false refusal costs one explained retry; what it misses
-is a deliberate bypass, and the receipts catch that at the gate.
+ruby anywhere (an inline script). A command that opens a pull request
+(pr_create.PR_CREATE) passes: its description quotes the records it passed
+and their verdicts, and the hook cannot tell that text from a write. A text
+match, not a parser, like no-verify-push.sh: a false refusal costs one
+explained retry; what it misses, that exemption included, is a deliberate
+bypass, and the receipts catch that at the gate.
 
 Receipts, for a Write, Edit or MultiEdit it lets a `reviewer` or `auditor`
 make to a record: when the call changes the role's state (`Verdict:` and
@@ -94,6 +97,8 @@ import json
 import os
 import re
 import sys
+
+from pr_create import PR_CREATE
 
 
 def _load_gate():
@@ -249,7 +254,7 @@ def edit_refusal(what: str, before: str, now: str, opening: bool) -> str | None:
 
 def bash_refusal(cmd: str) -> str | None:
     """Why this session may not run cmd; None if it may."""
-    if not _WRITE.search(cmd):
+    if not _WRITE.search(cmd) or PR_CREATE.search(cmd):
         return None
     keys = list(RECORD_OWNERS) + (list(TICKET_KEYS) if ROLE in LAUNCHED else [])
     named = [k for k in keys if f"{k}:" in cmd]

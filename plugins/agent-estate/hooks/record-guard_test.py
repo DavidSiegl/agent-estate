@@ -179,6 +179,10 @@ class RecordGuard(unittest.TestCase):
             "claude -p '/cross-review r.md' --output-format stream-json > \"$LOG\" 2> \"$LOG.err\"",
             "git commit -m 'Head: moves -> the fix'",
             "grep -c '^Verdict:' r.md >> /dev/null",
+            # A pull request's description may quote the record it passed.
+            "cat > \"$T/pr.md\" <<'EOF'\nCross-review 34: `Verdict: pass` at d4055d9.\nEOF\n"
+            "gh pr create --base main --body-file \"$T/pr.md\"",
+            "gh pr create --title x --body \"$(printf 'python tests; Head: %s, Audit: pass' x)\"",
         ]
         for cmd in allowed:
             self.assertEqual(self.hook("Bash", {"command": cmd}, "implementer")[0], 0, cmd)
