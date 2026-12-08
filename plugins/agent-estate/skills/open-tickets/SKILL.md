@@ -7,6 +7,8 @@ description: List a repo's open tickets, show them to the user grouped and ranke
 
 The user picks; you never start one they did not choose.
 
+To take every ready ticket without picking, `drain-tickets` does that.
+
 mattpocock-skills' `/triage` is a different stage: it sorts incoming issues
 into triage states and writes agent briefs; this picks from tickets already
 triaged and hands each chosen one on.
