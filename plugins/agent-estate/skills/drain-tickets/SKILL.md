@@ -11,8 +11,11 @@ agreement to all of them, so it asks nothing up front, and comes back to the
 user only where `lead` would (its L1).
 
 **Resuming** after a `/clear` or a handover, from a board whose first line is
-`Drain:`: read the set, the joined and the handed-back tickets from that board
-and go on at step 4. Steps 1–3 run once per drain.
+`Drain:`: read the set, the joined and the handed-back tickets from that board.
+A ticket of the board's built in place that is `claimed` and has no pull
+request was cut off mid-build: finish it first, through `ticket-generic`'s
+resume, then step 3's first branch from `cross-review` on. Then go on at
+step 4. Steps 1 and 2 run once per drain.
 
 ## The drain set
 
