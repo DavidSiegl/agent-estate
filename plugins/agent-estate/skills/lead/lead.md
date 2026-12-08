@@ -19,7 +19,8 @@ template's lines it lacks: `Dispatch: none`, `Accepted: not yet`, a `Batch:`,
 `Security audit:`, and an `## Acceptance` drawn from what the ticket says it
 must do and how it is verified. Then show them to the user as above;
 from `drain-tickets`, show them and go on without waiting: asking for the
-drain was the agreement.
+drain was the agreement. A ticket a drain adds later gets the same lines,
+and joins the agreed tickets without being shown.
 
 **The user's agreement to the tickets is the one approval the lead asks for.**
 From then on it dispatches without asking, and comes back to the user only for:
@@ -328,7 +329,8 @@ show: a pull request opened or merged, an integration round started, a wait on
 the user. Write each line as the change happens, not at the end of a turn: the
 board is what a lead after a `/clear` or a handover reads first. Where it and a
 ticket disagree, the ticket is right and the board is corrected. A lead whose
-tickets come from several features keeps its board, logs and integration
+tickets come from several features, or that runs a drain (`drain-tickets`),
+whose refills may bring in any feature, keeps its board, logs and integration
 tickets under a directory of its own, `.scratch/lead-<date>/`; one with a
 single feature keeps them in `.scratch/<feature-slug>/`. That is the board's
 directory, wherever these steps name it.
@@ -361,7 +363,7 @@ keeps its commits and its worktree; when the user lets you go on, resume each
 from L3's "Neither".
 
 After a `/clear`, the state is on disk: read the board (one whose first line
-is `Drain:` is a drain's: load `drain-tickets` too), then check it against
+is `Drain:` is a drain's: load `drain-tickets` too, and go on at its step 4), then check it against
 each ticket's and integration ticket's `Status:`, `Batch:`, `Dispatch:` and
 `Accepted:`, whether its accepted sha is on its batch branch or that batch's
 pull request merged, the records they name, and the logs under the board's
