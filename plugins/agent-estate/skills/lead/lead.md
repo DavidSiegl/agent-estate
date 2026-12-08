@@ -17,7 +17,9 @@ criteria together.
 or named by the user) skip the interview and the split. Give each the
 template's lines it lacks: `Dispatch: none`, `Accepted: not yet`, a `Batch:`,
 `Security audit:`, and an `## Acceptance` drawn from what the ticket says it
-must do and how it is verified. Then show them to the user as above.
+must do and how it is verified. Then show them to the user as above;
+from `drain-tickets`, show them and go on without waiting: asking for the
+drain was the agreement.
 
 **The user's agreement to the tickets is the one approval the lead asks for.**
 From then on it dispatches without asking, and comes back to the user only for:
@@ -358,7 +360,8 @@ keeps the pattern from matching the shell that runs pkill). Each
 keeps its commits and its worktree; when the user lets you go on, resume each
 from L3's "Neither".
 
-After a `/clear`, the state is on disk: read the board, then check it against
+After a `/clear`, the state is on disk: read the board (one whose first line
+is `Drain:` is a drain's: load `drain-tickets` too), then check it against
 each ticket's and integration ticket's `Status:`, `Batch:`, `Dispatch:` and
 `Accepted:`, whether its accepted sha is on its batch branch or that batch's
 pull request merged, the records they name, and the logs under the board's
