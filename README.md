@@ -110,7 +110,10 @@ The generated `Jenkinsfile` expects, as octoflow-ai's does (its `docs/quality-ga
 reasons):
 
 - a **Multibranch Pipeline** job on the repo, "Discover branches" set to exclude branches that are also filed as
-  PRs, and "Discover pull requests from origin" building the pull request's head, so the status is `pr-head`;
+  PRs, "Discover pull requests from origin" building the pull request's head, so the status is `pr-head`, and
+  "Filter by name (with wildcards)" including only `main PR-*`. Without the filter a branch is built twice: its push
+  arrives before its pull request is opened, when it is not yet a PR to exclude, and starts a branch build beside the
+  pull request's;
 - a **GitHub App credential** as the checkout credential, the App installed on the repo with Contents: read, Pull
   requests: read and Commit statuses: read and write. Its login is the `jenkins_status_login` answer, which has no
   default; auto-merge trusts statuses from that login only, and the ruleset's APP_ID must be the same App's, or
