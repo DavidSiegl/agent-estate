@@ -6,6 +6,7 @@ arguments and writes the aggregate-result.json a real eval would. Nothing here c
 model or costs money."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,8 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # A claude that appends its arguments to $CLAUDE_LOG as one line, writes an
-# aggregate-result.json costing $CLAUDE_COST into its --output-dir, and exits with the
-# status $CLAUDE_STATUS_<tag> gives the pass its --tag names (0 when unset).
+# aggregate-result.json costing $CLAUDE_COST into its --output-dir, keeps a sandbox in
+# $TMPDIR sealed the way a real eval keeps a failed run's (a read-only claude-eval-<tag>
+# holding a mode-000 sealed/), and exits with the status $CLAUDE_STATUS_<tag> gives the pass
+# its --tag names (0 when unset).
 FAKE_CLAUDE = r"""#!/bin/sh
 echo "$*" >> "$CLAUDE_LOG"
 out= tag=
@@ -24,10 +27,13 @@ while [ $# -gt 0 ]; do
     shift
 done
 mkdir -p "$out" && printf '{"costUsd": %s}' "$CLAUDE_COST" > "$out/aggregate-result.json"
+kept=$TMPDIR/claude-eval-$tag
+mkdir -p "$kept/sealed/home" && chmod 000 "$kept/sealed" && chmod 500 "$kept"
 eval "exit \${CLAUDE_STATUS_$tag:-0}"
 """
 # What tests/evals runs besides claude, bwrap and socat.
-TOOLS = ["bash", "dirname", "basename", "grep", "date", "mkdir", "python3"]
+TOOLS = ["bash", "dirname", "basename", "grep", "date", "mkdir", "python3", "mktemp", "chmod",
+         "rm"]
 
 
 class Evals(unittest.TestCase):
@@ -45,6 +51,13 @@ class Evals(unittest.TestCase):
             self.assertIsNotNone(path, f"{tool} is not on PATH")
             (self.bin / tool).symlink_to(path)
         self.log = self.tmp / "claude.log"
+        # The TMPDIR the script is started with; a real eval keeps sandboxes in it.
+        self.tmpdir = self.tmp / "tmp"
+        self.tmpdir.mkdir()
+
+    def tearDown(self):
+        # A sealed sandbox left behind would make the scratch tree's cleanup fail.
+        subprocess.run(["chmod", "-R", "u+rwx", str(self.tmp)], check=True)
 
     def case(self, name, tag):
         """A case directory under evals/ named name, tagged tag."""
@@ -56,7 +69,8 @@ class Evals(unittest.TestCase):
         (self.bin / name).chmod(0o755)
 
     def run_evals(self, *args, **statuses):
-        env = {"PATH": str(self.bin), "CLAUDE_LOG": str(self.log), "CLAUDE_COST": "0.254",
+        env = {"PATH": str(self.bin), "TMPDIR": str(self.tmpdir), "CLAUDE_LOG": str(self.log),
+               "CLAUDE_COST": "0.254",
                **{f"CLAUDE_STATUS_{k}": str(v) for k, v in statuses.items()}}
         return subprocess.run([str(self.bin / "bash"), str(self.tmp / "tests" / "evals"), *args],
                               env=env, capture_output=True, text=True)
@@ -160,6 +174,48 @@ class Evals(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("no case matches", r.stderr)
         self.assertEqual(self.calls(), [])
+
+    def test_removes_the_sandboxes_its_evals_kept_and_nothing_else(self):
+        self.case("t", "trigger")
+        self.case("b", "behaviour")
+        for tool in ("bwrap", "socat"):
+            self.tool(tool)
+        self.tool("claude", FAKE_CLAUDE)
+        other = self.tmpdir / "claude-eval-another-run"
+        other.mkdir()
+        for statuses in ({}, {"trigger": 1, "behaviour": 130}):
+            r = self.run_evals(**statuses)
+            self.assertEqual(list(self.tmpdir.iterdir()), [other], r.stderr)
+
+    def test_every_model_invocable_skill_has_one_trigger_case(self):
+        # Each skill the model may invoke is named by exactly one trigger case's Skill grader,
+        # and each trigger case names exactly one skill.
+        plugin = ROOT / "plugins" / "agent-estate"
+        skills = [d.name for d in sorted((plugin / "skills").iterdir())
+                  if (d / "SKILL.md").exists() and not re.search(
+                      r"^disable-model-invocation:\s*true", (d / "SKILL.md").read_text(), re.M)]
+        self.assertIn("cross-review", skills)
+        self.assertNotIn("direct-to-main", skills)
+        named = {s: [] for s in skills}
+        for prompt in (plugin / "evals").glob("*/prompt.md"):
+            if not re.search(r"^tags:.*\btrigger\b", prompt.read_text(), re.M):
+                continue
+            patterns = []
+            for grader in (prompt.parent / "graders").glob("*.md"):
+                text = grader.read_text()
+                if re.search(r"^type:\s*tool_used$", text, re.M) and \
+                        re.search(r"^tool:\s*Skill$", text, re.M):
+                    m = re.search(r"^input_match:\s*'(.*)'$", text, re.M)
+                    self.assertIsNotNone(m, grader)
+                    patterns.append(m.group(1))
+            self.assertEqual(len(patterns), 1, prompt.parent)
+            hits = [s for s in skills
+                    if re.search(patterns[0], json.dumps({"skill": f"agent-estate:{s}"}))
+                    and re.search(patterns[0], json.dumps({"skill": s}))]
+            self.assertEqual(len(hits), 1, (prompt.parent.name, hits))
+            named[hits[0]].append(prompt.parent.name)
+        for s, cases in named.items():
+            self.assertEqual(len(cases), 1, (s, cases))
 
     def test_shipped_cases_are_tagged_for_a_pass(self):
         # Every shipped case carries the tags line this script finds a pass's cases by.
