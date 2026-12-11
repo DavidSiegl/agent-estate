@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The fixture's repo plus a committed greet.sh and, in the ignored tracker, a ready ticket
 # that changes it.
-. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/git-repo.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/../fixtures/git-repo.sh" || exit 1
 cat > greet.sh <<'SH' || exit 1
 #!/usr/bin/env bash
 # Prints a greeting.

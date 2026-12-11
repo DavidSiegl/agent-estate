@@ -3,7 +3,7 @@
 # case's scaffold script starts in, into the repo the skills expect to find. Each case's
 # scaffold script sources it, then adds and commits its own files:
 #
-#     . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/git-repo.sh"
+#     . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/git-repo.sh" || exit 1
 #
 # Leaves, in the current directory:
 # - a git repo on `main` with one commit: a README.md and a .gitignore listing `.scratch/`,
@@ -13,8 +13,7 @@
 #   `origin/main`;
 # - a repo-local git identity, since a scaffold and its run get a fresh HOME with no
 #   ~/.gitconfig and every commit would fail without one.
-# On a failed git call it exits 1, which ends the sourcing scaffold too and fails the run.
-work=$PWD
+# On any failed step it exits 1, which ends the sourcing scaffold too and fails the run.
 git init -q -b main || exit 1
 git config user.name "Eval Fixture" || exit 1
 git config user.email "eval-fixture@example.invalid" || exit 1
@@ -24,6 +23,6 @@ printf '# demo\n\nA repo the agent-estate plugin'"'"'s behaviour evals run in.\n
 git add .gitignore README.md || exit 1
 git commit -q -m "Initial commit" || exit 1
 git init -q --bare -b main origin.git || exit 1
-git remote add origin "$work/origin.git" || exit 1
+git remote add origin "$PWD/origin.git" || exit 1
 git push -q -u origin main || exit 1
 git remote set-head origin main || exit 1
