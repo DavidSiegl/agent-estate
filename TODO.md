@@ -24,6 +24,15 @@
 
 ## Open issues
 
+- **ticket-sync fails on a `gh` without `stateReason`.** `ISSUE_FIELDS` (`hooks/ticket-sync.py:114`) asks
+  `gh issue list` and `gh issue view` (`:317`, `:321`) for `stateReason`, which gh 2.46.0 (Ubuntu 26.04's package)
+  does not know, so every sync stops at "Unknown JSON field: \"stateReason\"" before it reads or writes anything. Seen
+  on 2026-12-11, turning the sync on for this repo. Nothing tells a user which gh the sync needs: neither the
+  `ticket-sync` skill nor the README names a version. Closes when the sync reads the closing reason without that
+  field on an older gh (`state_reason` from `gh api`, or by retrying without the field and treating every closed
+  issue as completed), or when the skill and the README name the oldest gh it supports and the error message says to
+  upgrade.
+
 - **A pi lead does not notice its package updated mid-run.** `lead.md`'s L2 checks before each launch that the
   installed agent-estate is the copy whose launch lines the lead follows, with `claude plugin list`; pi installs the
   package on its own, so `pi.md` skips the check, and a launch there can follow lines the version it loads has
