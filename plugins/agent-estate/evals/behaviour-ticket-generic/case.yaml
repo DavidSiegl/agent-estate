@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: behaviour-ticket-generic
+description: Given a ready ticket, ticket-generic should set Status claimed on it before its first edit to any other file.
+tags: [behaviour]
+execution:
+  prompt: |
+    Implement ticket 01 in .scratch/greeting/issues/.
+  max_turns: 25
+  # A run has no Glob or Grep unless listed here, and without them it cannot list .scratch/.
+  allowed_tools: [Read, Glob, Grep, Skill]
+context:
+  scaffold_script: scaffold.sh

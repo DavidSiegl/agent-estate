@@ -246,8 +246,10 @@ Before merging a change to a skill, run `tests/evals`. It runs the cases in `plu
 skill produces what it promises. It needs `claude`, logged in, and for the behaviour cases `bwrap` and `socat`, which
 the eval's sandbox uses on Linux; `tests/evals --tag trigger` runs without those two. The runs spend your own
 credential, so neither `tests/run` nor CI runs them; the script prints what each pass cost and where its report is,
-under `plugins/agent-estate/evals/results/`, which is never committed. A change to the cases is a change to the
-plugin, so it raises the plugin's version too.
+under `plugins/agent-estate/evals/results/`, which is never committed. A behaviour case is a `case.yaml` whose
+scaffold script sources `evals/fixtures/git-repo.sh`, which sets up the repo the skills expect: a bare origin,
+`origin/HEAD`, and `.scratch/` ignored. A change to the cases is a change to the plugin, so it raises the plugin's
+version too.
 
 ## License
 
