@@ -24,10 +24,11 @@
 # below 0.8 or failed to load, or the eval crashed or was interrupted); else 2 when a run
 # was cut short (a rejected credential); else 0. Each pass's own status is printed.
 #
-# A run that ends in an error, as a trigger case's does once its skill fired and it runs
-# out of turns, makes the eval keep its sandbox, sealed read-only, in $TMPDIR. The evals
-# run with a TMPDIR of this script's own, removed on exit, so they leave nothing behind
-# and nothing another eval kept is touched.
+# A run that ends in an error makes the eval keep its sandbox, sealed read-only, in $TMPDIR,
+# and prints where. A trigger run always does, since it runs out of turns once its skill
+# has fired, so the trigger pass runs with a TMPDIR of this script's own, removed on exit:
+# it leaves nothing behind, and nothing another eval kept is touched. A behaviour run keeps
+# one only when it failed, and that sandbox stays for you to inspect and delete.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 plugin=$root/plugins/agent-estate
@@ -100,14 +101,14 @@ for pass in "${passes[@]}"; do
         continue
     fi
     case $pass in
-        trigger) flags=(--ablation none) ;;
-        behaviour) flags=(--scaffold --allow-tools Bash Write Edit) ;;
+        trigger) flags=(--ablation none) env=(TMPDIR="$eval_tmp") ;;
+        behaviour) flags=(--scaffold --allow-tools Bash Write Edit) env=() ;;
     esac
     [ -n "$case_glob" ] && flags+=(--case "$case_glob")
     stamp=$(date -u +%Y-%m-%dT%H-%M-%SZ) || exit 1
     out=$evals/results/$stamp-$pass
     echo "== $pass"
-    TMPDIR=$eval_tmp claude plugin eval "$plugin" --tag "$pass" "${flags[@]}" --output-dir "$out" \
+    env "${env[@]}" claude plugin eval "$plugin" --tag "$pass" "${flags[@]}" --output-dir "$out" \
         --trust-plugin --no-publish --threshold 0.8
     status=$?
     # Any failure outranks 2 (the run was cut short), which outranks 0.
