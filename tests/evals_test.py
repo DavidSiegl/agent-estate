@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Tests for tests/evals: run `python3 tests/evals_test.py`. Each test copies the script
+into a scratch tree with its own plugins/agent-estate/evals/ cases and runs it with a PATH
+holding only the tools a test gives it, among them a fake `claude` that records its
+arguments and writes the aggregate-result.json a real eval would. Nothing here calls the
+model or costs money."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+# A claude that appends its arguments to $CLAUDE_LOG as one line, writes an
+# aggregate-result.json costing $CLAUDE_COST into its --output-dir, and exits with the
+# status $CLAUDE_STATUS_<tag> gives the pass its --tag names (0 when unset).
+FAKE_CLAUDE = r"""#!/bin/sh
+echo "$*" >> "$CLAUDE_LOG"
+out= tag=
+while [ $# -gt 0 ]; do
+    case $1 in --output-dir) out=$2 ;; --tag) tag=$2 ;; esac
+    shift
+done
+mkdir -p "$out" && printf '{"costUsd": %s}' "$CLAUDE_COST" > "$out/aggregate-result.json"
+eval "exit \${CLAUDE_STATUS_$tag:-0}"
+"""
+# What tests/evals runs besides claude, bwrap and socat.
+TOOLS = ["bash", "dirname", "basename", "grep", "date", "mkdir", "python3"]
+
+
+class Evals(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        (self.tmp / "tests").mkdir()
+        shutil.copy(ROOT / "tests" / "evals", self.tmp / "tests" / "evals")
+        self.evals = self.tmp / "plugins" / "agent-estate" / "evals"
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        for tool in TOOLS:
+            path = shutil.which(tool)
+            self.assertIsNotNone(path, f"{tool} is not on PATH")
+            (self.bin / tool).symlink_to(path)
+        self.log = self.tmp / "claude.log"
+
+    def case(self, name, tag):
+        """A case directory under evals/ named name, tagged tag."""
+        (self.evals / name).mkdir(parents=True)
+        (self.evals / name / "prompt.md").write_text(f"---\ntags: [{tag}]\n---\n\nprompt\n")
+
+    def tool(self, name, script="#!/bin/sh\n"):
+        (self.bin / name).write_text(script)
+        (self.bin / name).chmod(0o755)
+
+    def run_evals(self, *args, **statuses):
+        env = {"PATH": str(self.bin), "CLAUDE_LOG": str(self.log), "CLAUDE_COST": "0.254",
+               **{f"CLAUDE_STATUS_{k}": str(v) for k, v in statuses.items()}}
+        return subprocess.run([str(self.bin / "bash"), str(self.tmp / "tests" / "evals"), *args],
+                              env=env, capture_output=True, text=True)
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_behaviour_without_socat_names_it_and_runs_nothing(self):
+        self.case("b", "behaviour")
+        self.tool("claude", FAKE_CLAUDE)
+        self.tool("bwrap")
+        for args in (["--tag", "behaviour"], []):
+            r = self.run_evals(*args)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn("not on PATH: socat", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_missing_claude_is_named(self):
+        self.case("t", "trigger")
+        r = self.run_evals("--tag", "trigger")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not on PATH: claude", r.stderr)
+
+    def test_trigger_pass_needs_no_sandbox_and_prints_cost_and_results(self):
+        self.case("t", "trigger")
+        self.tool("claude", FAKE_CLAUDE)
+        r = self.run_evals("--tag", "trigger")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        [call] = self.calls()
+        args = call.split()
+        for flag in ("--ablation none", "--tag trigger", "--threshold 0.8", "--trust-plugin",
+                     "--no-publish"):
+            self.assertIn(flag, call)
+        self.assertNotIn("--max-cost-usd", args)
+        self.assertNotIn("--scaffold", args)
+        out = Path(args[args.index("--output-dir") + 1])
+        self.assertTrue(out.is_relative_to(self.evals / "results"), out)
+        self.assertIn("$0.25", r.stdout)
+        self.assertIn(str(out.relative_to(self.tmp)), r.stdout)
+
+    def test_behaviour_pass_scaffolds_and_grants_shell_tools(self):
+        self.case("b", "behaviour")
+        for tool in ("bwrap", "socat"):
+            self.tool(tool)
+        self.tool("claude", FAKE_CLAUDE)
+        r = self.run_evals("--tag", "behaviour")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        [call] = self.calls()
+        self.assertIn("--scaffold --allow-tools Bash Write Edit", call)
+        self.assertNotIn("--ablation", call)
+
+    def test_exits_with_the_worst_pass(self):
+        self.case("t", "trigger")
+        self.case("b", "behaviour")
+        for tool in ("bwrap", "socat"):
+            self.tool(tool)
+        self.tool("claude", FAKE_CLAUDE)
+        for statuses, want in (({"trigger": 2, "behaviour": 0}, 2),
+                               ({"trigger": 1, "behaviour": 2}, 1),
+                               ({"trigger": 2, "behaviour": 1}, 1)):
+            r = self.run_evals(**statuses)
+            self.assertEqual(r.returncode, want, (statuses, r.stdout))
+        self.assertEqual(len(self.calls()), 6)
+
+    def test_case_glob_filters_and_skips_a_pass_left_empty(self):
+        self.case("trigger-x", "trigger")
+        self.case("b", "behaviour")
+        for tool in ("bwrap", "socat"):
+            self.tool(tool)
+        self.tool("claude", FAKE_CLAUDE)
+        r = self.run_evals("--case", "trigger-*")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        [call] = self.calls()
+        self.assertIn("--tag trigger", call)
+        self.assertIn("--case trigger-*", call)
+        self.assertIn("behaviour: no case to run; skipped", r.stdout)
+
+    def test_no_matching_case_fails(self):
+        self.case("t", "trigger")
+        self.tool("claude", FAKE_CLAUDE)
+        r = self.run_evals("--tag", "trigger", "--case", "nothing")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no case matches", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_shipped_cases_are_tagged_for_a_pass(self):
+        # Every shipped case carries the tags line this script finds a pass's cases by.
+        shipped = ROOT / "plugins" / "agent-estate" / "evals"
+        for f in [*shipped.glob("*/prompt.md"), *shipped.glob("*/case.yaml")]:
+            if f.parent.name == "results":
+                continue
+            tags = [line for line in f.read_text().splitlines() if line.startswith("tags:")]
+            self.assertEqual(len(tags), 1, f)
+            self.assertRegex(tags[0], r"\b(trigger|behaviour)\b", f)
+
+
+if __name__ == "__main__":
+    unittest.main()

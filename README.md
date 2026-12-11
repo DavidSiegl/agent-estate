@@ -239,6 +239,16 @@ renamed or removed, `init/github-rules.py` to run again), Y for a new question o
 git switch main && git pull && git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
 ```
 
+## Changing a skill
+
+Before merging a change to a skill, run `tests/evals`. It runs the cases in `plugins/agent-estate/evals/` with
+`claude plugin eval`: trigger cases check that a prompt a user would type invokes the skill, behaviour cases that the
+skill produces what it promises. It needs `claude`, logged in, and for the behaviour cases `bwrap` and `socat`, which
+the eval's sandbox uses on Linux; `tests/evals --tag trigger` runs without those two. The runs spend your own
+credential, so neither `tests/run` nor CI runs them; the script prints what each pass cost and where its report is,
+under `evals/results/`, which is never committed. A change to the cases is a change to the plugin, so it raises the
+plugin's version too.
+
 ## License
 
 MIT, in `LICENSE`. The skills `plugins/agent-estate/THIRD-PARTY-NOTICES.md` lists keep their own MIT notices.
