@@ -1,5 +1,27 @@
 # TODO
 
+## Planned features
+
+- **Cost and turns per launched run.** Every `claude -p` launch writes a stream-json log (`lead/lead.md:101`, `:158`,
+  `cross-review/open.md:38`, `:54`, `security-audit/SKILL.md:65`), and nothing reads what the run cost from it.
+  Planned: read the log's `result` event (cost in USD, turns, duration) when a run ends, write it on the run's line in
+  the review record or lead board, and have `lead`'s and `drain-tickets`' final reports total it per ticket and per
+  role, reporting a missing field rather than a zero. pi: the same from its usage totals (`pi.appendUsage`, 1.8.0).
+  This gives "`lead` runs every role on the session's model" the numbers it needs.
+
+- **Skill descriptions keep their triggers inside the listing's cut.** The descriptions total 12,417 characters
+  (about 3k tokens a turn), and Claude Code's skill listing cuts long ones: on 2026-12-11 about a dozen of this
+  plugin's (`drain-tickets`, `init-repo`, `fix-ci`, `how`, `why`, `trunk-based`, …) were cut before or inside their
+  "Use when" triggers. Planned: put the triggers first and within the length the listing keeps, check each with
+  `/skill-doctor`, and set `disable-model-invocation` on skills only the user starts. The skill evals' trigger cases
+  hold the result once they exist.
+
+- **A cross-reference check for the skills.** Renames and removals are chased through the other skills by hand
+  (`b26dae9`, `9063ef7`, `83cffa7`). Planned: a suite under `tests/` that `tests/run` picks up, failing when a
+  backticked skill name resolves to no skill here or in a companion plugin the README lists, when "`<skill>`'s
+  `<file>.md`" names no file, or when "`<skill>` step N" / "Role N" names no heading. Generic hyphenated words
+  (`should-fix`, `ready-for-agent`) need an allowlist.
+
 ## Open issues
 
 - **A pi lead does not notice its package updated mid-run.** `lead.md`'s L2 checks before each launch that the
