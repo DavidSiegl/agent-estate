@@ -19,9 +19,10 @@
 # Prints each pass's results directory, plugins/agent-estate/evals/results/<UTC time>-<pass>/
 # (aggregate-result.json and report.html; never committed), and the pass's cost in US dollars
 # at list price. Exits 1 before running anything when claude or python3, or for the behaviour
-# pass bwrap or socat, is not on PATH, naming each missing one; else with the worst pass's
-# `claude plugin eval` status: 1 when a case scored below 0.8 or failed to load, 2 when the
-# run was cut short (a rejected credential), 0 when every case passed.
+# pass bwrap or socat, is not on PATH, naming each missing one. Otherwise it exits 1 when a
+# pass's `claude plugin eval` failed, that is exited with anything but 0 or 2 (a case scored
+# below 0.8 or failed to load, or the eval crashed or was interrupted); else 2 when a run
+# was cut short (a rejected credential); else 0. Each pass's own status is printed.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 plugin=$root/plugins/agent-estate
@@ -65,14 +66,18 @@ fi
 # has_cases TAG: whether a case directory under evals/ whose name matches --case has TAG on
 # its tags line.
 has_cases() {
-    local file name
+    local file name line list
     for file in "$evals"/*/prompt.md "$evals"/*/case.yaml; do
         [ -f "$file" ] || continue
         name=$(basename "$(dirname "$file")") || return 1
         # Unquoted on purpose: --case is a glob.
         # shellcheck disable=SC2053
         [[ -z $case_glob || $name == $case_glob ]] || continue
-        grep -qE "^tags:.*\\b$1\\b" "$file" && return 0
+        line=$(grep -m1 '^tags:' "$file") || continue
+        # The list's items, one per word: `tags: [a, b]` gives "a b".
+        list=${line#*[}
+        list=${list%%]*}
+        [[ " ${list//,/ } " == *" $1 "* ]] && return 0
     done
     return 1
 }
@@ -95,10 +100,12 @@ for pass in "${passes[@]}"; do
     claude plugin eval "$plugin" --tag "$pass" "${flags[@]}" --output-dir "$out" \
         --trust-plugin --no-publish --threshold 0.8
     status=$?
-    # 1 (a case failed) outranks 2 (the run was cut short), which outranks 0.
-    if [ "$status" -ne 0 ] && { [ "$worst" -eq 0 ] || [ "$status" -eq 1 ]; }; then
-        worst=$status
-    fi
+    # Any failure outranks 2 (the run was cut short), which outranks 0.
+    case $status in
+        0) ;;
+        2) [ "$worst" -eq 0 ] && worst=2 ;;
+        *) worst=1 ;;
+    esac
     cost=$(python3 -I -c 'import json, sys; print("$%.2f" % json.load(open(sys.argv[1]))["costUsd"])' \
         "$out/aggregate-result.json" 2>/dev/null) || cost="cost unknown: no readable aggregate-result.json"
     summary+=("$pass: exit $status, $cost, results in ${out#"$root"/}")

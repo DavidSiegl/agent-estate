@@ -114,12 +114,31 @@ class Evals(unittest.TestCase):
         for tool in ("bwrap", "socat"):
             self.tool(tool)
         self.tool("claude", FAKE_CLAUDE)
-        for statuses, want in (({"trigger": 2, "behaviour": 0}, 2),
-                               ({"trigger": 1, "behaviour": 2}, 1),
-                               ({"trigger": 2, "behaviour": 1}, 1)):
+        cases = (({"trigger": 2, "behaviour": 0}, 2),
+                 ({"trigger": 1, "behaviour": 2}, 1),
+                 ({"trigger": 2, "behaviour": 1}, 1),
+                 ({"trigger": 2, "behaviour": 130}, 1),
+                 ({"trigger": 127, "behaviour": 0}, 1))
+        for statuses, want in cases:
             r = self.run_evals(**statuses)
             self.assertEqual(r.returncode, want, (statuses, r.stdout))
-        self.assertEqual(len(self.calls()), 6)
+        self.assertEqual(len(self.calls()), 2 * len(cases))
+
+    def test_a_tag_only_sharing_a_prefix_is_not_the_pass(self):
+        self.case("t", "trigger-slow")
+        self.tool("claude", FAKE_CLAUDE)
+        r = self.run_evals("--tag", "trigger")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no case matches", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_tag_anywhere_in_the_list_counts(self):
+        (self.evals / "t").mkdir(parents=True)
+        (self.evals / "t" / "prompt.md").write_text("---\ntags: [slow, trigger]\n---\n")
+        self.tool("claude", FAKE_CLAUDE)
+        r = self.run_evals("--tag", "trigger")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(self.calls()), 1)
 
     def test_case_glob_filters_and_skips_a_pass_left_empty(self):
         self.case("trigger-x", "trigger")
