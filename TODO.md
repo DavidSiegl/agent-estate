@@ -24,6 +24,15 @@
 
 ## Open issues
 
+- **A batch merged after its lead has gone leaves its tickets claimed.** Review 39, F1: "Nothing tells whoever
+  merges later to resolve the tickets. … the drain finishes and the session ends, and the user merges PR #61 the next
+  day. Tickets 01–04 stay `Status: claimed` for good." `lead.md`'s "Shipping a batch" resolves a merged batch's tickets
+  only in a lead that is still running or resumed on that board after a `/clear`; in a repo without auto-merge,
+  `drain-tickets` (step 4) ends with the pull request open. Then `open-tickets` lists the tickets as another session's
+  work, a drain leaves out what they block, and their synced issues stay open. Closes when a check that runs without
+  that lead (the SessionStart hook that already runs `trunk-cleanup.py`, say) resolves each ticket a merged batch pull
+  request names, or when `drain-tickets`' report hands the user that step.
+
 - **ticket-sync fails on a `gh` without `stateReason`.** `ISSUE_FIELDS` (`hooks/ticket-sync.py:114`) asks
   `gh issue list` and `gh issue view` (`:317`, `:321`) for `stateReason`, which gh 2.46.0 (Ubuntu 26.04's package)
   does not know, so every sync stops at "Unknown JSON field: \"stateReason\"" before it reads or writes anything. Seen
