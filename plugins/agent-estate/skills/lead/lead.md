@@ -312,14 +312,23 @@ branch holds `origin/HEAD` (integrating first where it does not):
    open it again.
 
 The batches that wait on it are dispatched once it merges. In a repo with
-auto-merge, watch it with `gh pr checks <n> --watch` in the background; in one
-without, tell the user it is ready to merge. Once it has merged (`gh pr view
-<n> --json state` says `MERGED`), whether the watch, the user or a check after
-a `/clear` finds it so:
+auto-merge, watch it with `gh pr checks <n> --watch` in the background, and
+once every check has passed, wait for the merge itself, which auto-merge makes
+after the checks finish, in another background run:
 
-1. **Resolve its tickets.** Each ticket whose `Batch:` names the batch, and
-   the batch's integration ticket, gets `Status: resolved` and `Merged in PR
-   #<n>, <date>.` under `## Comments`. `Accepted: yes` says the work passed
+```bash
+timeout 30m sh -c 'while [ "$(gh pr view <n> --json state -q .state)" = OPEN ]; do sleep 30; done'
+```
+
+In a repo without auto-merge, tell the user it is ready to merge. Once it has
+merged (`gh pr view <n> --json state` says `MERGED`), whether the wait, the
+user or a check after a `/clear` finds it so:
+
+1. **Resolve its tickets.** Each ticket the pull request names (step 1), and
+   the batch's integration ticket where it has one, gets `Status: resolved`
+   and `Merged in PR #<n>, <date>.` under `## Comments`; not every ticket whose
+   `Batch:` names the batch, since a refill may have dispatched one onto it
+   while the pull request was open. `Accepted: yes` says the work passed
    its criteria; only `resolved` says it reached the default branch, and only
    `resolved` unblocks a ticket whose `Blocked by:` names it, takes it off
    `open-tickets`' list (where `claimed` reads as another session at work on
