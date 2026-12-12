@@ -313,9 +313,19 @@ branch holds `origin/HEAD` (integrating first where it does not):
 
 The batches that wait on it are dispatched once it merges. In a repo with
 auto-merge, watch it with `gh pr checks <n> --watch` in the background; in one
-without, tell the user it is ready to merge. Once it has merged, unlock the
-batch worktree, `git -C "$MAIN" worktree unlock "$BWT"`, so the cleanup can
-remove it and its branch.
+without, tell the user it is ready to merge. Once it has merged (`gh pr view
+<n> --json state` says `MERGED`), whether the watch, the user or a check after
+a `/clear` finds it so:
+
+1. **Resolve its tickets.** Each ticket whose `Batch:` names the batch, and
+   the batch's integration ticket, gets `Status: resolved` and `Merged in PR
+   #<n>, <date>.` under `## Comments`. `Accepted: yes` says the work passed
+   its criteria; only `resolved` says it reached the default branch, and only
+   `resolved` unblocks a ticket whose `Blocked by:` names it, takes it off
+   `open-tickets`' list (where `claimed` reads as another session at work on
+   it) and, where the tracker syncs, closes its issue.
+2. **Unlock the batch worktree**, `git -C "$MAIN" worktree unlock "$BWT"`, so
+   the cleanup can remove it and its branch.
 
 ## The board
 
@@ -367,7 +377,8 @@ line is `Drain:` is a drain's: load `drain-tickets` too, and go on at its
 step 4 once the runs below are accounted for), then check it against each
 ticket's and integration ticket's `Status:`, `Batch:`, `Dispatch:` and
 `Accepted:`, whether its accepted sha is on its batch branch or that batch's
-pull request merged, the records they name, and the logs under the board's
-`logs/` and `.scratch/reviews/logs/`. Check `ps` for
+pull request merged (a merged batch whose tickets are not yet `resolved` gets
+"Shipping a batch"'s steps for a merged one now), the records they name, and
+the logs under the board's `logs/` and `.scratch/reviews/logs/`. Check `ps` for
 implementer, integrator, reviewer and auditor runs still going before
 relaunching any.

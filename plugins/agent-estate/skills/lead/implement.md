@@ -16,7 +16,9 @@ commit there, and make no other branch. The spec is the thing under test first.
    to the lead under `## Comments`, and **stop**: do not implement past it by
    picking the likelier reading. If none, write the explicit `none` with what you
    checked.
-2. **Implement** via `ticket-generic`: claim, build, verify. Every `A<n>` gets a
+2. **Implement** via `ticket-generic`: claim, build, verify. Leave `Status:`
+   as claiming set it: the lead resolves the ticket when its batch merges
+   (`lead.md`, Shipping a batch). Every `A<n>` gets a
    test where the lane has a test layer, and `## Comments` names which test
    covers which criterion, or says which has none and why.
 3. **Commit and open the review record**: `cross-review` Role 1 (`open.md`),
