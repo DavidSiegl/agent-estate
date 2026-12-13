@@ -55,8 +55,9 @@ for a sha past the newest tag, use it on a scratch copy and discard it, never co
 sha as a newer version than the tag, so the repo's next plain `copier update` refuses it as a downgrade until a later
 tag exists.
 
-The files Copier rendered (`docs/agents/*`, `scripts/gate`) are three-way merged with local edits, except a
-repo-owned gate (`gate: own`): Copier writes its starter `scripts/gate` once and never again. `apply.py` reruns
+The files Copier rendered (`docs/agents/*`, `scripts/gate`, `Jenkinsfile`) are three-way merged with local edits,
+except the repo-owned ones, which Copier writes once and never again: the starter `scripts/gate` of `gate: own`,
+and the `Jenkinsfile` of `jenkinsfile: own` (under "Jenkins" below). `apply.py` reruns
 and is idempotent. `CLAUDE.md` only gains an `@docs/agents/README.md` import line, and `AGENTS.md`, for tools other
 than Claude Code, a line telling them to read that file, so neither's own text is ever rewritten. An `AGENTS.md` that
 is a symlink to `CLAUDE.md` is left alone.
@@ -105,6 +106,15 @@ APP_ID is the id of the GitHub App Jenkins posts statuses with, shown on the App
 whose login is the `jenkins_status_login` answer. 15368 is GitHub Actions' own.
 
 ### Jenkins
+
+`jenkinsfile` says who keeps the `Jenkinsfile`: `template` (the default), which each `copier update` rewrites with
+the template's, merging your edits; or `own`, for a repo whose pipeline has moved past the template's: Copier writes
+the template's file on the first render and never touches it again, as with `gate: own`. Add
+`-d jenkinsfile=own` to an update to take a rendered one over. An owned Jenkinsfile still has to report
+`continuous-integration/jenkins/pr-head` through the GitHub App whose login is `jenkins_status_login`, since
+auto-merge and the `ci-cd` ruleset trust that status alone, and template improvements to the Jenkinsfile no longer
+reach it: copy them over by hand. The setup below is what the template's Jenkinsfile needs; an owned one needs
+whatever its own stages use.
 
 The generated `Jenkinsfile` expects, as octoflow-ai's does (its `docs/quality-gate.md`, "Jenkins setup", has the
 reasons):

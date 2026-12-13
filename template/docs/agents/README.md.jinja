@@ -78,7 +78,11 @@ are writing or changing that script.
 
 ## CI and merging
 
-{% if ci == 'jenkins' -%}
+{% if ci == 'jenkins' and jenkinsfile == 'own' -%}
+Jenkins builds every pull request and `main` with the repo's own `Jenkinsfile`, which decides what each build runs
+and how it judges a change; `copier update` leaves it alone. It reports `continuous-integration/jenkins/pr-head` on
+each pull request through its GitHub App.
+{%- elif ci == 'jenkins' -%}
 Jenkins builds every pull request and `main` with the `Jenkinsfile`, running `scripts/gate` over a pull request since
 its merge base and over `main` since its last successful build, and reports `continuous-integration/jenkins/pr-head`
 on each pull request through its GitHub App.
