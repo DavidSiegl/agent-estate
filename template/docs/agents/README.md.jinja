@@ -61,8 +61,8 @@ Don't run it locally, before pushing or at any other time: CI runs it on every p
 and CI's verdict is the one that counts. Push the branch once it is whole, then read the report on the pull request
 and push the fixes.
 {%- if ci == 'jenkins' %}
-The report is the `quality.md` archived with the build its status links to; when the gate could not judge and wrote
-none, the build's log says why.
+The report is the `quality.md` archived with the build its status links to, beside the `quality.json` the gate
+writes for programs, if any; when the gate could not judge and wrote none, the build's log says why.
 {%- else %}
 The report is the `gate` check's job summary; when the gate could not judge and wrote none, the job's log says why.
 {%- endif %}
