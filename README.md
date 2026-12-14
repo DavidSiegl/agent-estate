@@ -121,14 +121,15 @@ reasons):
 - an **agent labelled `jenkins_agent_label`** (default `untrusted`) that holds nothing an agent should not have,
   restricted per node with the Job Restrictions plugin, with `git` and what `scripts/gate` needs on it (for
   `gate: python`: `uv`, `curl`, `shellcheck` and `actionlint`, and the platform the release's `gate` runs on, above),
-  and also `gh` when `release` is on or `jenkins_github_app_credential` is set.
+  and also `gh` when `release` is on or `jenkins_github_app_credential` is set, the latter with GNU coreutils'
+  `timeout` (it takes `--kill-after`).
 - optionally, **`jenkins_github_app_credential`**, the id of that GitHub App checkout credential (default empty). With
   it, a build of `main` first runs `ci/judged-at-pr.sh` with the App's installation token, and skips Change and Gate
-  when a pull request build already passed `pr-head`, posted as `jenkins_status_login`, on a head with the same tree
-  that contains the last commit `main` built successfully (the script's header has the rule). Whatever stops the
-  script, the build runs the gate itself. The token can post the status auto-merge trusts, so it is bound on builds of
-  `main` alone, around the script `main` holds, never where a pull request's code runs. Empty, every build of `main`
-  runs the gate;
+  when the build of a pull request into `main` already passed `pr-head`, posted as `jenkins_status_login`, on a head
+  with the same tree that contains the last commit `main` built successfully (the script's header has the rule).
+  Whatever stops the script, the build runs the gate itself. The token can post the status auto-merge trusts, so it
+  is bound on builds of `main` alone, around the script `main` holds, never where a pull request's code runs. Empty,
+  every build of `main` runs the gate;
 - the **JUnit** plugin, 1.51 or later for the `junit` step's options (`skipMarkingBuildUnstable` came in 1.51), which
   shows the JUnit reports `scripts/gate` leaves (the Jenkinsfile's `post` names them), and with `jenkins_notify_email`
   set, the **Email Extension** plugin and a working mail server in Jenkins's configuration: the job then mails that

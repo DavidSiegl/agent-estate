@@ -24,6 +24,13 @@
 
 ## Open issues
 
+- **A Jenkins build of main judged at PR still runs Install under `gate: python`.** Review 12 (jenkinsfile-own-03),
+  F6: "`uv sync --frozen` runs, and can fail on an index outage, on exactly the builds the skip is for." The template
+  Jenkinsfile's Judged at PR stage skips Change and Gate alone, as ticket 03 asked; Install stays because Release, which
+  still runs on such a build, runs the repo's `scripts/package`, which may need the environment Install made. Closes
+  when Install is skipped on a judged build where nothing after it needs it (no `release`), or when Release syncs
+  what `scripts/package` needs itself.
+
 - **A batch merged after its lead has gone leaves its tickets claimed.** Review 39, F1: "Nothing tells whoever
   merges later to resolve the tickets. … the drain finishes and the session ends, and the user merges PR #61 the next
   day. Tickets 01–04 stay `Status: claimed` for good." `lead.md`'s "Shipping a batch" resolves a merged batch's tickets

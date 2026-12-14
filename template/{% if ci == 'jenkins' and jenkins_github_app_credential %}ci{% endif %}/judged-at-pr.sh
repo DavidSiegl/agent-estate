@@ -14,7 +14,10 @@
 # head before main had it, so the rules it brings need not have judged the head: a known gap, reachable only by a
 # push to main that bypasses pull requests. Only Jenkins can post as $PR_STATUS_CREATOR, its own GitHub App: a status
 # the agents post with their token never counts. The heads tried are those of the pull requests GitHub associates
-# with HEAD whose base is main, the only ones built against main.
+# with HEAD whose base is main, and a status counts only from that pull request's own build, the one built against
+# main: Jenkins posts pr-head per commit, so a head that is also another pull request's, into another branch, can
+# carry that build's status too. Which build posted a status is read from its target URL, which links the build in
+# the multibranch job's PR-<number> branch job (the job's "main PR-*" filter, the agent-estate README's "Jenkins").
 #
 # Runs in the checkout, with gh logged in through GH_TOKEN; needs PR_STATUS_CREATOR, the App's "<slug>[bot]" login,
 # and GIT_PREVIOUS_SUCCESSFUL_COMMIT, which Jenkins sets. Any failure, such as an unset variable or a GitHub error,
@@ -34,21 +37,32 @@ if [ "$parent" != "${GIT_PREVIOUS_SUCCESSFUL_COMMIT:-}" ]; then
     exit 1
 fi
 
-heads=$(gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/pulls" \
-    --jq '.[] | select(.base.ref == "main") | .head.sha')
-for head in $heads; do
-    [ "$(gh api "repos/{owner}/{repo}/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
-    case "$(gh api "repos/{owner}/{repo}/compare/$parent...$head" --jq .status)" in
+# "<number> <head sha>" per line. Each gh call's output is assigned before it is compared, so that a failing call
+# stops the script under set -e, naming its own error, rather than read as a mismatch.
+pulls=$(gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/pulls" \
+    --jq '.[] | select(.base.ref == "main") | "\(.number) \(.head.sha)"')
+while read -r number head; do
+    # No pull request leaves one empty line.
+    [ -n "$head" ] || continue
+    head_tree=$(gh api "repos/{owner}/{repo}/git/commits/$head" --jq .tree.sha)
+    [ "$head_tree" = "$tree" ] || continue
+    comparison=$(gh api "repos/{owner}/{repo}/compare/$parent...$head" --jq .status)
+    case $comparison in
         identical | ahead) ;;
         *) continue ;;
     esac
-    # Newest first; the newest of Jenkins's own, since Jenkins posts pending before the result.
-    state=$(PR_STATUS_CONTEXT=$context gh api "repos/{owner}/{repo}/commits/$head/statuses?per_page=100" \
-        --jq '[.[] | select(.context == env.PR_STATUS_CONTEXT and .creator.login == env.PR_STATUS_CREATOR)][0].state')
+    # Newest first; the newest of Jenkins's own from this pull request's build, since Jenkins posts pending before
+    # the result. The / after the number keeps PR-1 from matching PR-12's build.
+    state=$(PR_STATUS_CONTEXT=$context PR_BUILD_PATH="/PR-$number/" \
+        gh api "repos/{owner}/{repo}/commits/$head/statuses?per_page=100" \
+        --jq '[.[] | select(.context == env.PR_STATUS_CONTEXT and .creator.login == env.PR_STATUS_CREATOR
+                            and ((.target_url // "") | contains(env.PR_BUILD_PATH)))][0].state')
     if [ "$state" = success ]; then
-        echo "judged-at-pr.sh: $head has HEAD's tree and passed its pull request build"
+        echo "judged-at-pr.sh: $head, the head of pull request $number, has HEAD's tree and passed its build"
         exit 0
     fi
-done
+done <<EOF2
+$pulls
+EOF2
 echo "judged-at-pr.sh: no pull request build by $PR_STATUS_CREATOR passed on HEAD's tree on top of $parent" >&2
 exit 1
