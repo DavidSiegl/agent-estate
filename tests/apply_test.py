@@ -83,7 +83,7 @@ class AgentsPointer(unittest.TestCase):
 
 
 class GateOutputs(unittest.TestCase):
-    def test_own_gate_ignores_its_report_and_the_test_reports_its_starter_asks_for(self):
+    def test_own_gate_ignores_its_reports_and_the_test_reports_its_starter_asks_for(self):
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(["git", "init", "-q", tmp], env=ENV, check=True)
             r = subprocess.run([sys.executable, APPLY, *ANSWERS, "--gate=own", "--operation=copy"], cwd=tmp,
@@ -91,6 +91,7 @@ class GateOutputs(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             ignored = (Path(tmp) / ".gitignore").read_text(encoding="utf-8").splitlines()
         self.assertIn("quality.md", ignored)
+        self.assertIn("quality.json", ignored)
         self.assertIn("test-results*.xml", ignored)
 
 
