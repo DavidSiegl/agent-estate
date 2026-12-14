@@ -124,14 +124,15 @@ reasons):
   and also `gh` when `release` is on or `jenkins_status_read_credential` is set, the latter with GNU coreutils'
   `timeout` (it takes `--kill-after`).
 - optionally, a **string credential** named by `jenkins_status_read_credential` (default empty), holding a GitHub
-  token that can read the repo's pull requests, commits and commit statuses. With it, a build of `main` first runs
+  token with Contents, Pull requests and Commit statuses all read on this repo. With it, a build of `main` first runs
   `ci/judged-at-pr.sh` with that token, and skips Change and Gate when the build of a pull request into `main`
   already passed `pr-head`, posted as `jenkins_status_login`, on a head with the same tree that contains the last
-  commit `main` built successfully (the script's header has the rule). Whatever stops the script, the build runs the
-  gate itself. The script is code the agents can change and runs on their agent, so the token must not be the job's
-  GitHub App credential, nor any token that posts as `jenkins_status_login`: with one, they could forge the status
-  auto-merge and this check trust. A token the agents already hold, or a fine-grained one that can only read, will
-  do. Empty, every build of `main` runs the gate;
+  commit `main` built successfully (the script's header has the rule). It tells that pull request's build by the
+  `PR-<number>` job in the status's link, so Jenkins's root URL must be set. Whatever stops the script, the build runs
+  the gate itself. The script is code the agents can change and runs on their agent, so the token must not be the
+  job's GitHub App credential, nor any token that posts as `jenkins_status_login`: with one, they could forge the
+  status auto-merge and this check trust. A token the agents already hold, or a fine-grained one limited to this repo
+  that can only read, will do. Empty, every build of `main` runs the gate;
 - the **JUnit** plugin, 1.51 or later for the `junit` step's options (`skipMarkingBuildUnstable` came in 1.51), which
   shows the JUnit reports `scripts/gate` leaves (the Jenkinsfile's `post` names them), and with `jenkins_notify_email`
   set, the **Email Extension** plugin and a working mail server in Jenkins's configuration: the job then mails that

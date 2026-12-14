@@ -90,7 +90,7 @@ class Render(unittest.TestCase):
                 text = render(JENKINSFILE, **answers)
                 self.assertNotIn("Judged at PR", stages(text))
                 self.assertNotIn("JUDGED_AT_PR", text)
-                self.assertNotIn("usernamePassword", text)
+                self.assertNotIn("withCredentials", text)
                 self.assertNotIn("PR_STATUS_CREATOR", text)
 
     def test_the_stage_binds_the_read_credential_as_the_token_and_nothing_else(self):

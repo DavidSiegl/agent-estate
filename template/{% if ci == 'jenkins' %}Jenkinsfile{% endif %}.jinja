@@ -55,7 +55,9 @@ pipeline {
             when { branch 'main' }
             environment {
                 // The only login whose pr-head status counts: Jenkins's own GitHub App, which
-                // the agents cannot post as.
+                // the agents' own token cannot post as (an agent that reaches the App's token
+                // can: the agent-estate TODO.md, "An agent can reach the Jenkins checkout App's
+                // token").
                 PR_STATUS_CREATOR = '{{ jenkins_status_login }}'
             }
             steps {

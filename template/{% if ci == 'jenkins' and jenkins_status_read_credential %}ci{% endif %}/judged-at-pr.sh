@@ -12,8 +12,9 @@
 # this build would judge by, when HEAD^1 came to main as a merge: a head containing that merge was built after main
 # reached HEAD^1, and main stayed there until HEAD. A HEAD^1 pushed to main by a fast-forward may have been in the
 # head before main had it, so the rules it brings need not have judged the head: a known gap, reachable only by a
-# push to main that bypasses pull requests. Only Jenkins can post as $PR_STATUS_CREATOR, its own GitHub App: a status
-# the agents post with their token never counts. The heads tried are those of the pull requests GitHub associates
+# push to main that bypasses pull requests. $PR_STATUS_CREATOR is Jenkins's own GitHub App, so a status the agents post
+# with their own token never counts; the check is as strong as that App's token is out of their reach, which the
+# Jenkins job does not fully ensure (TODO.md, "An agent can reach the Jenkins checkout App's token"). The heads tried are those of the pull requests GitHub associates
 # with HEAD whose base is main, and a status counts only from that pull request's own build, the one built against
 # main: Jenkins posts pr-head per commit, so a head that is also another pull request's, into another branch, can
 # carry that build's status too. Which build posted a status is read from its target URL, which links the build in

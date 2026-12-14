@@ -33,7 +33,10 @@
   posts as `jenkins_status_login` can forge the `pr-head` status that auto-merge, the `ci-cd` ruleset and Judged at PR
   trust. Closes when the README's "Jenkins" names the job settings that close both routes, if they exist (for
   example, a Jenkinsfile read from a trusted source for pull requests, and a checkout credential with no status
-  write, separate from the App Jenkins posts statuses with), or says plainly that the agents can reach that token.
+  write, separate from the App Jenkins posts statuses with), or says plainly that the agents can reach that token,
+  and the comments that call the App's status unforgeable by the agents say so too: `ci/judged-at-pr.sh`'s header and
+  the Jenkinsfile's `PR_STATUS_CREATOR` (both qualified, pointing here) and `automerge.yml.jinja`'s header ("which the
+  agents' own token cannot post as", true only while they cannot reach the App's).
 
 - **A Jenkins build of main judged at PR still runs Install under `gate: python`.** Review 12 (jenkinsfile-own-03),
   F6: "`uv sync --frozen` runs, and can fail on an index outage, on exactly the builds the skip is for." The template
