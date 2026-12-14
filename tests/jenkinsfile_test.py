@@ -62,7 +62,7 @@ class StageTimeouts(unittest.TestCase):
         for answers in self.COMBINATIONS:
             with self.subTest(**answers):
                 text = render(**answers)
-                minutes = dict(re.findall(r"(?m)^\s*'([^']+)': (\d+),$", function(text, "Map stageMinutes()")))
+                minutes = dict(re.findall(r"(?m)^\s*'([^']+)': ([^,\n]+),$", function(text, "Map stageMinutes()")))
                 parts = re.split(r"(?m)^ {8}stage\('([^']+)'\) \{\n", text.split("\n    post {")[0])
                 stages = dict(zip(parts[1::2], parts[2::2]))
                 self.assertEqual(set(stages), set(minutes))
@@ -72,18 +72,24 @@ class StageTimeouts(unittest.TestCase):
                                         body)
                     if name == "Judged at PR":
                         self.assertNotIn("options", body, "a stage timeout would abort where a hung script must judge")
-                        self.assertIn(f"def limit = minutesOf('{name}')", body)
-                        self.assertEqual(bounds, [("", "${limit}m")])
+                        self.assertIn(f"def minutes = minutesOf('{name}')", body)
+                        self.assertEqual(bounds, [("", "${minutes}m")])
                     else:
                         self.assertEqual(bounds, [(f"minutesOf('{name}')", "")], name)
+
+    def test_release_is_bounded_by_packages_minutes_and_more_since_it_packages_too(self):
+        body = function(render("own", release=True, jenkins_release_credential="rel"), "Map stageMinutes()")
+        self.assertRegex(body, r"(?m)^\s*int packaging = \d+$")
+        self.assertRegex(body, r"(?m)^\s*'Package': packaging,$")
+        self.assertRegex(body, r"(?m)^\s*'Release': packaging \+ [1-9]\d*,$")
 
     def test_the_build_timeout_is_the_stages_sum_plus_a_margin(self):
         text = render("own", release=True, jenkins_release_credential="rel", jenkins_status_read_credential="rd")
         options = text.split("\n    options {\n", 1)[1].split("\n    }\n", 1)[0]
         self.assertEqual(re.findall(r"timeout\(time: ([^,]+),", options), ["buildMinutes()"])
         body = function(text, "int buildMinutes()")
-        self.assertIn("for (int bound in stageMinutes().values())", body)
-        self.assertIn("minutes += bound", body)
+        self.assertIn("for (int minutes in stageMinutes().values())", body)
+        self.assertIn("total += minutes", body)
 
     def test_a_stage_the_map_lacks_fails_the_build_naming_it(self):
         body = function(render("own"), "int minutesOf(String stage)")

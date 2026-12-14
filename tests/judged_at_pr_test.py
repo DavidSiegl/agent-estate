@@ -99,8 +99,8 @@ class Render(unittest.TestCase):
         bindings = re.findall(r"withCredentials\(\[(.*?)\]\)", stage, re.S)
         self.assertEqual(bindings, ["string(credentialsId: 'rd', variable: 'GH_TOKEN')"])
         self.assertNotIn("usernamePassword", text)
-        self.assertIn("def limit = minutesOf('Judged at PR')", stage)
-        self.assertIn('timeout --kill-after=30s ${limit}m ci/judged-at-pr.sh', stage)
+        self.assertIn("def minutes = minutesOf('Judged at PR')", stage)
+        self.assertIn('timeout --kill-after=30s ${minutes}m ci/judged-at-pr.sh', stage)
         self.assertNotIn("options", stage, "a stage timeout would abort where a hung script must judge")
 
     def test_the_trusted_login_is_rendered_once_into_the_jenkinsfile_never_the_script(self):

@@ -15,12 +15,16 @@
 {%- endif %}
 
 // Each stage's timeout in minutes, by stage name, and why it is that size. Every stage has
-// one of its own{% if jenkins_status_read_credential %} (Judged at PR's on its script: see the stage){% endif %}, so that time one stage spends
-// waiting cannot run out another's. Jenkins evaluates every stage's options when the build
-// starts, whatever the stage's `when` says, so each stage rendered needs its entry here even
-// on a build that skips it. These are the template's defaults: a repo whose stages take
-// longer raises them here.
+// one of its own{% if jenkins_status_read_credential %} (Judged at PR's on its script: see
+// the stage){% endif %}, so that time one stage spends waiting cannot run out another's.
+// Jenkins evaluates every stage's options when the build starts, whatever the stage's `when`
+// says, so each stage rendered needs its entry here even on a build that skips it. These are
+// the template's defaults: a repo whose stages take longer raises them here.
 Map stageMinutes() {
+{%- if release %}
+    // The repo's own scripts/package, which Package and Release both run.
+    int packaging = 30
+{%- endif %}
     return [
 {%- if jenkins_status_read_credential %}
         // GitHub API calls, which take seconds; the bound catches a hung connection.
@@ -37,10 +41,10 @@ Map stageMinutes() {
 {%- if release %}
         // A comparison of two versions, which takes seconds.
         'Version': 10,
-        // The repo's own scripts/package.
-        'Package': 30,
-        // scripts/package again, then a few GitHub API calls.
-        'Release': 30,
+        'Package': packaging,
+        // scripts/package, then a GitHub release and the upload of its assets, which an
+        // abort could leave half published.
+        'Release': packaging + 15,
 {%- endif %}
     ]
 }
@@ -59,11 +63,11 @@ int minutesOf(String stage) {
 // it never ends a stage within that stage's own bound. It is the only bound on the checkout
 // and the post steps, which get whatever the stages leave of it.
 int buildMinutes() {
-    int minutes = 15
-    for (int bound in stageMinutes().values()) {
-        minutes += bound
+    int total = 15
+    for (int minutes in stageMinutes().values()) {
+        total += minutes
     }
-    return minutes
+    return total
 }
 
 pipeline {
@@ -116,8 +120,9 @@ pipeline {
             steps {
                 withCredentials([string(credentialsId: '{{ jenkins_status_read_credential }}', variable: 'GH_TOKEN')]) {
                     script {
-                        def limit = minutesOf('Judged at PR')
-                        if (sh(returnStatus: true, script: "timeout --kill-after=30s ${limit}m ci/judged-at-pr.sh") == 0) {
+                        def minutes = minutesOf('Judged at PR')
+                        def judge = "timeout --kill-after=30s ${minutes}m ci/judged-at-pr.sh"
+                        if (sh(returnStatus: true, script: judge) == 0) {
                             env.JUDGED_AT_PR = 'true'
                         }
                     }
