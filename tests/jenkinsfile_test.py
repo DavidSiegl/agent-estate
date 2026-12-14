@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = next((ROOT / "template").glob("*Jenkinsfile*"))
 # The answers the Jenkinsfile reads besides `gate`, as copier.yml's Jenkins block would give them.
 ANSWERS = {"jenkins_agent_label": "linux", "jenkins_notify_email": "", "release": False,
-           "jenkins_release_credential": ""}
+           "jenkins_release_credential": "", "jenkins_status_read_credential": ""}
 
 
 def render(gate: str) -> str:

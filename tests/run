@@ -5,7 +5,7 @@
 #
 #     tests/run
 #
-# Needs uv, git, and Node.js 22.18 or later, which runs TypeScript as is. The Python suites run under `uv run --no-project --with jinja2`, since
+# Needs uv, git, jq (tests/judged_at_pr_test.py's fake gh), and Node.js 22.18 or later, which runs TypeScript as is. The Python suites run under `uv run --no-project --with jinja2`, since
 # tests/gate_test.py renders the template with jinja2 as Copier would; pinned, so a new release reaches CI only by a
 # commit.
 set -u

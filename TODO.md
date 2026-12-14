@@ -24,6 +24,27 @@
 
 ## Open issues
 
+- **An agent can reach the Jenkins checkout App's token, which auto-merge trusts.** Review 12 (jenkinsfile-own-03),
+  S2: "Multibranch builds an origin pull request with that PR's own `Jenkinsfile`, so a PR can add
+  `withCredentials([usernamePassword(credentialsId: '<id>', …)])` and get the same statuses-write installation token
+  in its own build, with no merge needed. The checkout also hands that token to git on the `untrusted` node during
+  every fetch, where a leftover process can capture it. … The README's Jenkins setup says nothing about either route,
+  and the job's trust model (auto-merge trusts that App alone) assumes the agents cannot get its token." A token that
+  posts as `jenkins_status_login` can forge the `pr-head` status that auto-merge, the `ci-cd` ruleset and Judged at PR
+  trust. Closes when the README's "Jenkins" names the job settings that close both routes, if they exist (for
+  example, a Jenkinsfile read from a trusted source for pull requests, and a checkout credential with no status
+  write, separate from the App Jenkins posts statuses with), or says plainly that the agents can reach that token,
+  and the comments that call the App's status unforgeable by the agents say so too: `ci/judged-at-pr.sh`'s header and
+  the Jenkinsfile's `PR_STATUS_CREATOR` (both qualified, pointing here) and `automerge.yml.jinja`'s header ("which the
+  agents' own token cannot post as", true only while they cannot reach the App's).
+
+- **A Jenkins build of main judged at PR still runs Install under `gate: python`.** Review 12 (jenkinsfile-own-03),
+  F6: "`uv sync --frozen` runs, and can fail on an index outage, on exactly the builds the skip is for." The template
+  Jenkinsfile's Judged at PR stage skips Change and Gate alone, as ticket 03 asked; Install stays because Release, which
+  still runs on such a build, runs the repo's `scripts/package`, which may need the environment Install made. Closes
+  when Install is skipped on a judged build where nothing after it needs it (no `release`), or when Release syncs
+  what `scripts/package` needs itself.
+
 - **A batch merged after its lead has gone leaves its tickets claimed.** Review 39, F1: "Nothing tells whoever
   merges later to resolve the tickets. … the drain finishes and the session ends, and the user merges PR #61 the next
   day. Tickets 01–04 stay `Status: claimed` for good." `lead.md`'s "Shipping a batch" resolves a merged batch's tickets

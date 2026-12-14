@@ -87,8 +87,9 @@ and how it judges a change; `copier update` leaves it alone. It reports `continu
 each pull request through its GitHub App.
 {%- elif ci == 'jenkins' -%}
 Jenkins builds every pull request and `main` with the `Jenkinsfile`, running `scripts/gate` over a pull request since
-its merge base and over `main` since its last successful build, and reports `continuous-integration/jenkins/pr-head`
-on each pull request through its GitHub App.
+its merge base and over `main` since its last successful build{% if jenkins_status_read_credential %}, unless a pull request build already passed the
+same tree (a build of `main` whose tree it passed skips the gate){% endif %}, and reports
+`continuous-integration/jenkins/pr-head` on each pull request through its GitHub App.
 {%- if release %}
 A build of `main` with no earlier success to start from judges everything since the release before its commit, or the
 whole tree before the first release.
