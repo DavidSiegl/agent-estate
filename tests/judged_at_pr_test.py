@@ -3,7 +3,7 @@
 request build already passed skips the gate: run `python3 tests/judged_at_pr_test.py`
 (needs jinja2, which renders the template as Copier would, and jq). Render tests render the
 Jenkinsfile, docs/agents/README.md and the script's path with and without the
-jenkins_github_app_credential answer. Script tests run ci/judged-at-pr.sh, straight from
+jenkins_status_read_credential answer. Script tests run ci/judged-at-pr.sh, straight from
 template/, in a scratch repository whose HEAD has a parent that main last built
 successfully, against a fake `gh` that answers from JSON fixtures a test writes."""
 import json
@@ -20,7 +20,7 @@ import jinja2
 ROOT = Path(__file__).resolve().parent.parent
 JENKINSFILE = next((ROOT / "template").glob("*Jenkinsfile*.jinja"))
 README = ROOT / "template" / "docs" / "agents" / "README.md.jinja"
-SCRIPT_DIR = next((ROOT / "template").glob("*jenkins_github_app_credential*ci*"))
+SCRIPT_DIR = next((ROOT / "template").glob("*jenkins_status_read_credential*ci*"))
 SCRIPT = SCRIPT_DIR / "judged-at-pr.sh"
 ENV = {**os.environ, "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "user.name",
        "GIT_CONFIG_VALUE_0": "t", "GIT_CONFIG_KEY_1": "user.email", "GIT_CONFIG_VALUE_1": "t@t"}
@@ -69,7 +69,7 @@ class Render(unittest.TestCase):
     def test_with_the_credential_main_alone_asks_and_change_and_gate_skip_on_its_say_so(self):
         for release in (False, True):
             with self.subTest(release=release):
-                s = stages(render(JENKINSFILE, jenkins_github_app_credential="app", release=release,
+                s = stages(render(JENKINSFILE, jenkins_status_read_credential="rd", release=release,
                                   jenkins_release_credential="c"))
                 names = list(s)
                 self.assertEqual(names[0], "Judged at PR")
@@ -85,7 +85,7 @@ class Render(unittest.TestCase):
                     self.assertIn("when { branch 'main' }", s["Release"])
 
     def test_without_the_credential_no_stage_renders_and_change_and_gate_always_run(self):
-        for answers in ({}, {"jenkins_github_app_credential": ""}):
+        for answers in ({}, {"jenkins_status_read_credential": ""}):
             with self.subTest(answers=answers):
                 text = render(JENKINSFILE, **answers)
                 self.assertNotIn("Judged at PR", stages(text))
@@ -93,19 +93,18 @@ class Render(unittest.TestCase):
                 self.assertNotIn("usernamePassword", text)
                 self.assertNotIn("PR_STATUS_CREATOR", text)
 
-    def test_the_stage_binds_the_app_credential_as_the_token_and_nothing_else(self):
-        stage = stages(render(JENKINSFILE, jenkins_github_app_credential="app-cred"))["Judged at PR"]
+    def test_the_stage_binds_the_read_credential_as_the_token_and_nothing_else(self):
+        text = render(JENKINSFILE, jenkins_status_read_credential="rd")
+        stage = stages(text)["Judged at PR"]
         bindings = re.findall(r"withCredentials\(\[(.*?)\]\)", stage, re.S)
-        self.assertEqual(len(bindings), 1)
-        self.assertEqual(re.sub(r"\s+", " ", bindings[0]),
-                         "usernamePassword(credentialsId: 'app-cred', usernameVariable: 'GITHUB_APP',"
-                         " passwordVariable: 'GH_TOKEN')")
+        self.assertEqual(bindings, ["string(credentialsId: 'rd', variable: 'GH_TOKEN')"])
+        self.assertNotIn("usernamePassword", text)
         self.assertIn("timeout --kill-after=30s 10m ci/judged-at-pr.sh", stage)
         self.assertNotIn("options", stage, "a stage timeout would abort where a hung script must judge")
 
     def test_the_trusted_login_is_rendered_once_into_the_jenkinsfile_never_the_script(self):
         login = "other-app[bot]"
-        text = render(JENKINSFILE, jenkins_github_app_credential="app", jenkins_status_login=login)
+        text = render(JENKINSFILE, jenkins_status_read_credential="rd", jenkins_status_login=login)
         self.assertEqual(text.count(login), 1)
         self.assertIn(f"PR_STATUS_CREATOR = '{login}'", stages(text)["Judged at PR"])
         self.assertFalse(SCRIPT.name.endswith(".jinja"), "the script is copied as it is, not rendered")
@@ -113,14 +112,14 @@ class Render(unittest.TestCase):
 
     def test_the_script_ships_only_with_the_credential(self):
         name = jinja2.Template(SCRIPT_DIR.name)
-        self.assertEqual(name.render(ci="jenkins", jenkins_github_app_credential="app"), "ci")
-        self.assertEqual(name.render(ci="jenkins", jenkins_github_app_credential=""), "")
-        self.assertEqual(name.render(ci="github-actions", jenkins_github_app_credential="app"), "")
+        self.assertEqual(name.render(ci="jenkins", jenkins_status_read_credential="rd"), "ci")
+        self.assertEqual(name.render(ci="jenkins", jenkins_status_read_credential=""), "")
+        self.assertEqual(name.render(ci="github-actions", jenkins_status_read_credential="rd"), "")
         self.assertTrue(SCRIPT.stat().st_mode & stat.S_IXUSR, "the stage runs it as a command")
 
     def test_the_docs_say_main_skips_the_gate_on_a_tree_a_pull_request_build_passed(self):
         claim = "a build of `main` whose tree it passed skips the gate"
-        self.assertIn(claim, " ".join(render(README, jenkins_github_app_credential="app").split()))
+        self.assertIn(claim, " ".join(render(README, jenkins_status_read_credential="rd").split()))
         self.assertNotIn("whose tree it passed", render(README))
 
 

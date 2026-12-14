@@ -24,6 +24,17 @@
 
 ## Open issues
 
+- **An agent can reach the Jenkins checkout App's token, which auto-merge trusts.** Review 12 (jenkinsfile-own-03),
+  S2: "Multibranch builds an origin pull request with that PR's own `Jenkinsfile`, so a PR can add
+  `withCredentials([usernamePassword(credentialsId: '<id>', …)])` and get the same statuses-write installation token
+  in its own build, with no merge needed. The checkout also hands that token to git on the `untrusted` node during
+  every fetch, where a leftover process can capture it. … The README's Jenkins setup says nothing about either route,
+  and the job's trust model (auto-merge trusts that App alone) assumes the agents cannot get its token." A token that
+  posts as `jenkins_status_login` can forge the `pr-head` status that auto-merge, the `ci-cd` ruleset and Judged at PR
+  trust. Closes when the README's "Jenkins" names the job settings that close both routes, if they exist (for
+  example, a Jenkinsfile read from a trusted source for pull requests, and a checkout credential with no status
+  write, separate from the App Jenkins posts statuses with), or says plainly that the agents can reach that token.
+
 - **A Jenkins build of main judged at PR still runs Install under `gate: python`.** Review 12 (jenkinsfile-own-03),
   F6: "`uv sync --frozen` runs, and can fail on an index outage, on exactly the builds the skip is for." The template
   Jenkinsfile's Judged at PR stage skips Change and Gate alone, as ticket 03 asked; Install stays because Release, which

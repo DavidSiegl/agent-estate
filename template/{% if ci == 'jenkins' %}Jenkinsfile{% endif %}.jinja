@@ -9,7 +9,7 @@
 {%- if release %} Stages Version, Package and Release then
 // release each merge into main that raises the version: scripts/release says what and when.
 {%- endif %}
-{%- if jenkins_github_app_credential %}
+{%- if jenkins_status_read_credential %}
 // A build of main whose tree a pull request build already passed skips the gate (stage
 // Judged at PR).
 {%- endif %}
@@ -42,15 +42,15 @@ pipeline {
 {%- endif %}
 
     stages {
-{%- if jenkins_github_app_credential %}
+{%- if jenkins_status_read_credential %}
         // A build of main skips Change and Gate when a pull request build already judged its
         // tree (ci/judged-at-pr.sh says when). Whatever stops the script from saying so, the
         // build judges the tree itself.{% if release %} Release still runs: it does not read
         // GATE_BASE.{% endif %} The script's bound is a timeout of its own, not a stage timeout,
         // which would abort the build where a hung script must leave it to judge itself. The
-        // token is an installation token of the job's GitHub App: it can post the pr-head
-        // status auto-merge trusts, so it is bound on main alone, around main's own merged
-        // script, and never where a pull request's code runs. GITHUB_APP goes unused.
+        // script is code the agents can change, so the token must be one that cannot post as
+        // PR_STATUS_CREATOR, or they could forge the status it trusts (the agent-estate
+        // README, "Jenkins").
         stage('Judged at PR') {
             when { branch 'main' }
             environment {
@@ -59,8 +59,7 @@ pipeline {
                 PR_STATUS_CREATOR = '{{ jenkins_status_login }}'
             }
             steps {
-                withCredentials([usernamePassword(credentialsId: '{{ jenkins_github_app_credential }}',
-                                                  usernameVariable: 'GITHUB_APP', passwordVariable: 'GH_TOKEN')]) {
+                withCredentials([string(credentialsId: '{{ jenkins_status_read_credential }}', variable: 'GH_TOKEN')]) {
                     script {
                         if (sh(returnStatus: true, script: 'timeout --kill-after=30s 10m ci/judged-at-pr.sh') == 0) {
                             env.JUDGED_AT_PR = 'true'
@@ -73,7 +72,7 @@ pipeline {
         // The change this build judges, from GATE_BASE to HEAD; scripts/gate decides how much
         // of it to run.
         stage('Change') {
-{%- if jenkins_github_app_credential %}
+{%- if jenkins_status_read_credential %}
             when { expression { return env.JUDGED_AT_PR != 'true' } }
 {%- endif %}
             steps {
@@ -151,7 +150,7 @@ pipeline {
 {%- endif %}
 
         stage('Gate') {
-{%- if jenkins_github_app_credential %}
+{%- if jenkins_status_read_credential %}
             when { expression { return env.JUDGED_AT_PR != 'true' } }
 {%- endif %}
             steps {

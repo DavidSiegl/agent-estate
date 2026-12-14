@@ -102,17 +102,19 @@ jenkins_status_login:
     and not jenkins_status_login[:-5].strip('abcdefghijklmnopqrstuvwxyz0123456789-')) %}An App posts as
     <slug>[bot], the slug in lowercase letters, digits and -{% endif %}
 
-jenkins_github_app_credential:
+jenkins_status_read_credential:
   type: str
   help: >-
-    Id of the job's GitHub App checkout credential, with which a build of main skips the gate when a pull request
-    build already passed its tree (empty: every build of main runs it)
+    Jenkins secret-text credential holding a GitHub token that reads the repo's pull requests and statuses, never one
+    that posts as jenkins_status_login, with which a build of main skips the gate when a pull request build already
+    passed its tree (empty: every build of main runs it)
   default: ""
   when: "{{ ci == 'jenkins' }}"
   # Empty by default, so a repo updating from before it gets the Jenkinsfile it had. The id is rendered into a
-  # single-quoted Groovy string in the Jenkinsfile, which a ' or \ would break.
+  # single-quoted Groovy string in the Jenkinsfile, which a ' or \ would break. Why the token must not post as
+  # jenkins_status_login: README.md, "Jenkins".
   validator: >-
-    {% if ci == 'jenkins' and ("'" in jenkins_github_app_credential or '\\' in jenkins_github_app_credential)
+    {% if ci == 'jenkins' and ("'" in jenkins_status_read_credential or '\\' in jenkins_status_read_credential)
     %}Give a credential id without ' or \, or leave it empty{% endif %}
 
 jenkins_notify_email:
