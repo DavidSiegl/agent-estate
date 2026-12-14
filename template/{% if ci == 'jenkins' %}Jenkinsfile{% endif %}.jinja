@@ -9,6 +9,10 @@
 {%- if release %} Stages Version, Package and Release then
 // release each merge into main that raises the version: scripts/release says what and when.
 {%- endif %}
+{%- if jenkins_github_app_credential %}
+// A build of main whose tree a pull request build already passed skips the gate (stage
+// Judged at PR).
+{%- endif %}
 pipeline {
     // Builds run code agents wrote: only on agents that hold nothing an agent should not
     // have. Jenkins enforces that per node (Job Restrictions plugin), not this label.
@@ -38,9 +42,40 @@ pipeline {
 {%- endif %}
 
     stages {
+{%- if jenkins_github_app_credential %}
+        // A build of main skips Change and Gate when a pull request build already judged its
+        // tree (ci/judged-at-pr.sh says when). Whatever stops the script from saying so, the
+        // build judges the tree itself.{% if release %} Release still runs: it does not read
+        // GATE_BASE.{% endif %} The script's bound is a timeout of its own, not a stage timeout,
+        // which would abort the build where a hung script must leave it to judge itself. The
+        // token is an installation token of the job's GitHub App: it can post the pr-head
+        // status auto-merge trusts, so it is bound on main alone, around main's own merged
+        // script, and never where a pull request's code runs. GITHUB_APP goes unused.
+        stage('Judged at PR') {
+            when { branch 'main' }
+            environment {
+                // The only login whose pr-head status counts: Jenkins's own GitHub App, which
+                // the agents cannot post as.
+                PR_STATUS_CREATOR = '{{ jenkins_status_login }}'
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: '{{ jenkins_github_app_credential }}',
+                                                  usernameVariable: 'GITHUB_APP', passwordVariable: 'GH_TOKEN')]) {
+                    script {
+                        if (sh(returnStatus: true, script: 'timeout --kill-after=30s 10m ci/judged-at-pr.sh') == 0) {
+                            env.JUDGED_AT_PR = 'true'
+                        }
+                    }
+                }
+            }
+        }
+{% endif %}
         // The change this build judges, from GATE_BASE to HEAD; scripts/gate decides how much
         // of it to run.
         stage('Change') {
+{%- if jenkins_github_app_credential %}
+            when { expression { return env.JUDGED_AT_PR != 'true' } }
+{%- endif %}
             steps {
                 script {
                     def base
@@ -116,6 +151,9 @@ pipeline {
 {%- endif %}
 
         stage('Gate') {
+{%- if jenkins_github_app_credential %}
+            when { expression { return env.JUDGED_AT_PR != 'true' } }
+{%- endif %}
             steps {
                 script {
                     def status = sh(returnStatus: true, script: 'scripts/gate "$GATE_BASE"')
