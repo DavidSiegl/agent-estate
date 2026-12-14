@@ -23,7 +23,7 @@
 Map stageMinutes() {
 {%- if release %}
     // The repo's own scripts/package, which Package and Release both run.
-    int packaging = 30
+    int packageMinutes = 30
 {%- endif %}
     return [
 {%- if jenkins_status_read_credential %}
@@ -41,10 +41,10 @@ Map stageMinutes() {
 {%- if release %}
         // A comparison of two versions, which takes seconds.
         'Version': 10,
-        'Package': packaging,
-        // scripts/package, then a GitHub release and the upload of its assets, which an
-        // abort could leave half published.
-        'Release': packaging + 15,
+        'Package': packageMinutes,
+        // scripts/package, held to Package's minutes, then 15 for a GitHub release and the
+        // upload of its assets, which an abort could leave half published.
+        'Release': packageMinutes + 15,
 {%- endif %}
     ]
 }
@@ -121,8 +121,8 @@ pipeline {
                 withCredentials([string(credentialsId: '{{ jenkins_status_read_credential }}', variable: 'GH_TOKEN')]) {
                     script {
                         def minutes = minutesOf('Judged at PR')
-                        def judge = "timeout --kill-after=30s ${minutes}m ci/judged-at-pr.sh"
-                        if (sh(returnStatus: true, script: judge) == 0) {
+                        def command = "timeout --kill-after=30s ${minutes}m ci/judged-at-pr.sh"
+                        if (sh(returnStatus: true, script: command) == 0) {
                             env.JUDGED_AT_PR = 'true'
                         }
                     }
@@ -274,8 +274,12 @@ pipeline {
                     } else if (due != 0) {
                         error("scripts/release due failed (exit status ${due})")
                     }
+                    // Packaging is held to Package's own bound, so a slow run fails here,
+                    // before anything is published, and publish keeps the rest of the stage's.
                     if (fileExists('scripts/package')) {
-                        sh 'scripts/package'
+                        timeout(time: minutesOf('Package'), unit: 'MINUTES') {
+                            sh 'scripts/package'
+                        }
                     }
                     withCredentials([string(credentialsId: '{{ jenkins_release_credential }}', variable: 'GH_TOKEN')]) {
                         sh 'scripts/release publish'

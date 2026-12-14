@@ -62,7 +62,8 @@ class StageTimeouts(unittest.TestCase):
         for answers in self.COMBINATIONS:
             with self.subTest(**answers):
                 text = render(**answers)
-                minutes = dict(re.findall(r"(?m)^\s*'([^']+)': ([^,\n]+),$", function(text, "Map stageMinutes()")))
+                entry = r"(?m)^\s*'([^']+)': (\d+|packageMinutes(?: \+ \d+)?),$"
+                minutes = dict(re.findall(entry, function(text, "Map stageMinutes()")))
                 parts = re.split(r"(?m)^ {8}stage\('([^']+)'\) \{\n", text.split("\n    post {")[0])
                 stages = dict(zip(parts[1::2], parts[2::2]))
                 self.assertEqual(set(stages), set(minutes))
@@ -75,13 +76,23 @@ class StageTimeouts(unittest.TestCase):
                         self.assertIn(f"def minutes = minutesOf('{name}')", body)
                         self.assertEqual(bounds, [("", "${minutes}m")])
                     else:
-                        self.assertEqual(bounds, [(f"minutesOf('{name}')", "")], name)
+                        # The stage's own option; a step inside may hold itself to another stage's
+                        # entry (Release's packaging, to Package's), but never to a literal.
+                        option = f"options {{ timeout(time: minutesOf('{name}'), unit: 'MINUTES') }}"
+                        self.assertEqual(body.count(option), 1, name)
+                        for bound, _ in bounds:
+                            self.assertRegex(bound, r"^minutesOf\('[^']+'\)$", name)
 
-    def test_release_is_bounded_by_packages_minutes_and_more_since_it_packages_too(self):
-        body = function(render("own", release=True, jenkins_release_credential="rel"), "Map stageMinutes()")
-        self.assertRegex(body, r"(?m)^\s*int packaging = \d+$")
-        self.assertRegex(body, r"(?m)^\s*'Package': packaging,$")
-        self.assertRegex(body, r"(?m)^\s*'Release': packaging \+ [1-9]\d*,$")
+    def test_release_packages_within_packages_minutes_and_keeps_more_for_publish(self):
+        text = render("own", release=True, jenkins_release_credential="rel")
+        body = function(text, "Map stageMinutes()")
+        self.assertRegex(body, r"(?m)^\s*int packageMinutes = \d+$")
+        self.assertRegex(body, r"(?m)^\s*'Package': packageMinutes,$")
+        self.assertRegex(body, r"(?m)^\s*'Release': packageMinutes \+ [1-9]\d*,$")
+        release = text.split("        stage('Release') {\n", 1)[1]
+        self.assertRegex(release,
+                         r"timeout\(time: minutesOf\('Package'\), unit: 'MINUTES'\) \{\n\s*sh 'scripts/package'\n")
+        self.assertLess(release.index("sh 'scripts/package'"), release.index("scripts/release publish"))
 
     def test_the_build_timeout_is_the_stages_sum_plus_a_margin(self):
         text = render("own", release=True, jenkins_release_credential="rel", jenkins_status_read_credential="rd")

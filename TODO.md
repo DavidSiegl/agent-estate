@@ -24,6 +24,14 @@
 
 ## Open issues
 
+- **A release whose upload is cut off stays half published.** Review 13 (jenkinsfile-own-04), raised and not
+  recorded: "any abort during publish (timeout, a manual abort, a lost agent) leaves a GitHub release missing assets
+  for good, since `gh release create` makes the release and uploads in one step and `is_due` then says it exists
+  (`scripts/release` :318-320, :343)." The template's `scripts/release` (`template/{% if gate != 'none' %}scripts{% endif %}/{% if release %}release{% endif %}`)
+  is where it lives; ticket 04 only keeps the Jenkins Release stage from cutting publish short by its own timeout.
+  Closes when publish creates the release as a draft and publishes it after the upload, or uploads missing assets
+  with `gh release upload --clobber` when the release exists, so a rerun completes it.
+
 - **An agent can reach the Jenkins checkout App's token, which auto-merge trusts.** Review 12 (jenkinsfile-own-03),
   S2: "Multibranch builds an origin pull request with that PR's own `Jenkinsfile`, so a PR can add
   `withCredentials([usernamePassword(credentialsId: '<id>', …)])` and get the same statuses-write installation token
