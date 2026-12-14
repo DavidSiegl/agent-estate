@@ -106,8 +106,8 @@ jenkins_status_read_credential:
   type: str
   help: >-
     Jenkins secret-text credential holding a GitHub token for this repo with Contents, Pull requests and Commit
-    statuses all read, never one that posts as jenkins_status_login, with which a build of main skips the gate when a pull request build already
-    passed its tree (empty: every build of main runs it)
+    statuses all read, never one that posts as jenkins_status_login, with which a build of main skips the gate when
+    a pull request build already passed its tree (empty: every build of main runs it)
   default: ""
   when: "{{ ci == 'jenkins' }}"
   # Empty by default, so a repo updating from before it gets the Jenkinsfile it had. The id is rendered into a
