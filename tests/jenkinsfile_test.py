@@ -82,6 +82,8 @@ class Jenkinsfile(unittest.TestCase):
         return edited, jenkinsfile.read_text()
 
     def ci_and_merging(self, dst):
+        """Returns the text of the rendered docs/agents/README.md's "CI and merging" section, up to the next
+        heading."""
         text = (dst / "docs/agents/README.md").read_text()
         return text.split("## CI and merging", 1)[1].split("\n## ", 1)[0]
 
@@ -112,6 +114,14 @@ class Jenkinsfile(unittest.TestCase):
         self.assertIn("since its last successful build", kept)
         for section in (owned, kept):
             self.assertIn("continuous-integration/jenkins/pr-head", section)
+
+    def test_docs_name_no_stage_of_the_templates_jenkinsfile_for_an_owned_one(self):
+        releasing = [*JENKINS, "release=true", "jenkins_release_credential=c"]
+        owned = (self.render([*releasing, "jenkinsfile=own"]) / "docs/agents/README.md").read_text()
+        kept = (self.render(releasing) / "docs/agents/README.md").read_text()
+        for stage in ("archived with the build", "Release stage", "Version stage"):
+            self.assertNotIn(stage, owned)
+            self.assertIn(stage, kept)
 
 
 if __name__ == "__main__":

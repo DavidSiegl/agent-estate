@@ -93,8 +93,8 @@ jenkins_agent_label:
     or '\\' in jenkins_agent_label) %}Give an agent label, without ' or \{% endif %}
 
 # A Jenkinsfile edited past the template's (octoflow-gate's own stages) would need its edits merged by hand on
-# every update; owning it ends that, and template improvements stop reaching it. README.md's "Jenkins" says what
-# an owned one must still do.
+# every update; owning it ends that, and template improvements stop reaching it, as do later changes to the
+# answers it renders (the jenkins_* ones, release). README.md's "Jenkins" says what an owned one must still do.
 jenkinsfile:
   type: str
   help: Who keeps the Jenkinsfile

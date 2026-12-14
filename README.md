@@ -113,7 +113,11 @@ the template's file on the first render and never touches it again, as with `gat
 `-d jenkinsfile=own` to an update to take a rendered one over. An owned Jenkinsfile still has to report
 `continuous-integration/jenkins/pr-head` through the GitHub App whose login is `jenkins_status_login`, since
 auto-merge and the `ci-cd` ruleset trust that status alone, and template improvements to the Jenkinsfile no longer
-reach it: copy them over by hand. The setup below is what the template's Jenkinsfile needs; an owned one needs
+reach it: copy them over by hand. Nor do the answers rendered only into it: `jenkins_agent_label`,
+`jenkins_notify_email`, `release` and `jenkins_release_credential` shape it on the first render alone, and an update
+that changes one records the new value without touching the file. With `release`, an owned Jenkinsfile takes on
+running `scripts/release raised` on a pull request and `scripts/release publish` on `main` (below), as the
+template's Version and Release stages do. The setup below is what the template's Jenkinsfile needs; an owned one needs
 whatever its own stages use.
 
 The generated `Jenkinsfile` expects, as octoflow-ai's does (its `docs/quality-gate.md`, "Jenkins setup", has the
@@ -140,12 +144,12 @@ reasons):
 ### Releases
 
 With `release`, a merge into `main` whose version has no GitHub release yet is released as `v<version>` by
-`scripts/release publish`, and CI's Version stage (Jenkins) or step (GitHub Actions) fails a pull request into `main`
-that changes a released path without raising the version. The `ci-cd` ruleset merges only a pull request up to date
-with `main`, and auto-merge updates one that is behind, so a pull request overtaken by another that raised to the
-same version fails that check on its new head and is not merged. The version is read from the first of
-`pyproject.toml`, `Cargo.toml`, `package.json` or `VERSION` that holds one. `scripts/release`'s header is the rule:
-which file, which paths are exempt, and how versions compare.
+`scripts/release publish`, and CI's Version stage (Jenkins, or an owned Jenkinsfile's own check) or step (GitHub
+Actions) fails a pull request into `main` that changes a released path without raising the version. The `ci-cd`
+ruleset merges only a pull request up to date with `main`, and auto-merge updates one that is behind, so a pull
+request overtaken by another that raised to the same version fails that check on its new head and is not merged.
+The version is read from the first of `pyproject.toml`, `Cargo.toml`, `package.json` or `VERSION` that holds one.
+`scripts/release`'s header is the rule: which file, which paths are exempt, and how versions compare.
 
 On GitHub Actions, the Gate workflow's `package` and `publish` jobs release on each push to `main` that passes the
 gate, with the workflow's own token, so they need no secret; a merge auto-merge makes with `AUTOMERGE_TOKEN` triggers
