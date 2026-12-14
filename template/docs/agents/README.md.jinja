@@ -60,7 +60,10 @@ Run it before handing a branch to review.
 Don't run it locally, before pushing or at any other time: CI runs it on every pull request (see "CI and merging"),
 and CI's verdict is the one that counts. Push the branch once it is whole, then read the report on the pull request
 and push the fixes.
-{%- if ci == 'jenkins' %}
+{%- if ci == 'jenkins' and jenkinsfile == 'own' %}
+The report is the `quality.md` the gate writes, kept with the build its status links to as the repo's own
+`Jenkinsfile` decides; when the gate could not judge and wrote none, the build's log says why.
+{%- elif ci == 'jenkins' %}
 The report is the `quality.md` archived with the build its status links to, beside the `quality.json` the gate
 writes for programs, if any; when the gate could not judge and wrote none, the build's log says why.
 {%- else %}
@@ -78,7 +81,11 @@ are writing or changing that script.
 
 ## CI and merging
 
-{% if ci == 'jenkins' -%}
+{% if ci == 'jenkins' and jenkinsfile == 'own' -%}
+Jenkins builds every pull request and `main` with the repo's own `Jenkinsfile`, which decides what each build runs
+and how it judges a change; `copier update` leaves it alone. It reports `continuous-integration/jenkins/pr-head` on
+each pull request through its GitHub App.
+{%- elif ci == 'jenkins' -%}
 Jenkins builds every pull request and `main` with the `Jenkinsfile`, running `scripts/gate` over a pull request since
 its merge base and over `main` since its last successful build, and reports `continuous-integration/jenkins/pr-head`
 on each pull request through its GitHub App.
@@ -117,7 +124,8 @@ pull request{% endif %}. So related changes go in one pull request, pushed once 
 
 {% if ci == 'jenkins' -%}
 A merge into `main` releases the version as GitHub release `v<version>`, with whatever `scripts/package` leaves in
-`dist/release/`, if that release doesn't exist yet (`scripts/release publish`, run by Jenkins's Release stage).
+`dist/release/`, if that release doesn't exist yet (`scripts/release publish`, run by {% if jenkinsfile == 'own' %}the repo's own
+`Jenkinsfile`{% else %}Jenkins's Release stage{% endif %}).
 {%- else -%}
 A merge into `main` releases the version as GitHub release `v<version>`, with whatever `scripts/package` leaves in
 `dist/release/`, if that release doesn't exist yet (`scripts/release publish`, run by the Gate workflow's release
@@ -128,7 +136,8 @@ The version is read from the first of `pyproject.toml`, `Cargo.toml`, `package.j
 
 - Every change to a released path raises the version in the same pull request, and every spec or ticket for one lists
   the bump and its level as an acceptance criterion: `patch` for a fix, `minor` for a new feature or flag, `major` for
-  a change that breaks what users rely on. {% if ci == 'jenkins' %}Jenkins's Version stage{% else %}The Gate workflow{% endif %} fails a pull request that doesn't.
+  a change that breaks what users rely on. {% if ci == 'jenkins' and jenkinsfile == 'own' %}The repo's own `Jenkinsfile`,
+  with `scripts/release raised`,{% elif ci == 'jenkins' %}Jenkins's Version stage{% else %}The Gate workflow{% endif %} fails a pull request that doesn't.
 {%- if automerge %}
   Auto-merge brings a pull request that is behind `main` up to date first, so the check runs again against `main` as
   it is when merging.
