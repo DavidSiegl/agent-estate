@@ -13,6 +13,59 @@
 // A build of main whose tree a pull request build already passed skips the gate (stage
 // Judged at PR).
 {%- endif %}
+
+// Each stage's timeout in minutes, by stage name, and why it is that size. Every stage has
+// one of its own{% if jenkins_status_read_credential %} (Judged at PR's on its script: see the stage){% endif %}, so that time one stage spends
+// waiting cannot run out another's. Jenkins evaluates every stage's options when the build
+// starts, whatever the stage's `when` says, so each stage rendered needs its entry here even
+// on a build that skips it. These are the template's defaults: a repo whose stages take
+// longer raises them here.
+Map stageMinutes() {
+    return [
+{%- if jenkins_status_read_credential %}
+        // GitHub API calls, which take seconds; the bound catches a hung connection.
+        'Judged at PR': 10,
+{%- endif %}
+        // A git fetch at most, which takes seconds; the bound catches a hung connection.
+        'Change': 10,
+{%- if gate == 'python' %}
+        // Downloads the locked dependencies into a new virtual environment.
+        'Install': 15,
+{%- endif %}
+        // The repo's tests and checks: the whole build's bound before stages had their own.
+        'Gate': 60,
+{%- if release %}
+        // A comparison of two versions, which takes seconds.
+        'Version': 10,
+        // The repo's own scripts/package.
+        'Package': 30,
+        // scripts/package again, then a few GitHub API calls.
+        'Release': 30,
+{%- endif %}
+    ]
+}
+
+// The timeout in minutes stageMinutes() gives `stage`; fails the build, naming the stage,
+// when it gives none, so a stage added without an entry cannot run unbounded.
+int minutesOf(String stage) {
+    def minutes = stageMinutes()[stage]
+    if (minutes == null) {
+        error("stageMinutes() has no timeout for stage '${stage}'")
+    }
+    return minutes
+}
+
+// The whole build's timeout in minutes: every stage's (stageMinutes()) and 15 more, so that
+// it never ends a stage within that stage's own bound. It is the only bound on the checkout
+// and the post steps, which get whatever the stages leave of it.
+int buildMinutes() {
+    int minutes = 15
+    for (int bound in stageMinutes().values()) {
+        minutes += bound
+    }
+    return minutes
+}
+
 pipeline {
     // Builds run code agents wrote: only on agents that hold nothing an agent should not
     // have. Jenkins enforces that per node (Job Restrictions plugin), not this label.
@@ -20,7 +73,7 @@ pipeline {
 
     options {
         buildDiscarder(logRotator(numToKeepStr: '30'))
-        timeout(time: 60, unit: 'MINUTES')
+        timeout(time: buildMinutes(), unit: 'MINUTES')
 {%- if release or jenkins_notify_email %}
         // One build per branch at a time, so a build's previous one has always finished.
 {%- if release %}
@@ -46,11 +99,11 @@ pipeline {
         // A build of main skips Change and Gate when a pull request build already judged its
         // tree (ci/judged-at-pr.sh says when). Whatever stops the script from saying so, the
         // build judges the tree itself.{% if release %} Release still runs: it does not read
-        // GATE_BASE.{% endif %} The script's bound is a timeout of its own, not a stage timeout,
-        // which would abort the build where a hung script must leave it to judge itself. The
-        // script is code the agents can change, so the token must be one that cannot post as
-        // PR_STATUS_CREATOR, or they could forge the status it trusts (the agent-estate
-        // README, "Jenkins").
+        // GATE_BASE.{% endif %} The script's bound (stageMinutes()) is a timeout on the
+        // script, not the stage's option, which would abort the build where a hung script must
+        // leave it to judge itself. The script is code the agents can change, so the token
+        // must be one that cannot post as PR_STATUS_CREATOR, or they could forge the status it
+        // trusts (the agent-estate README, "Jenkins").
         stage('Judged at PR') {
             when { branch 'main' }
             environment {
@@ -63,7 +116,8 @@ pipeline {
             steps {
                 withCredentials([string(credentialsId: '{{ jenkins_status_read_credential }}', variable: 'GH_TOKEN')]) {
                     script {
-                        if (sh(returnStatus: true, script: 'timeout --kill-after=30s 10m ci/judged-at-pr.sh') == 0) {
+                        def limit = minutesOf('Judged at PR')
+                        if (sh(returnStatus: true, script: "timeout --kill-after=30s ${limit}m ci/judged-at-pr.sh") == 0) {
                             env.JUDGED_AT_PR = 'true'
                         }
                     }
@@ -77,6 +131,7 @@ pipeline {
 {%- if jenkins_status_read_credential %}
             when { expression { return env.JUDGED_AT_PR != 'true' } }
 {%- endif %}
+            options { timeout(time: minutesOf('Change'), unit: 'MINUTES') }
             steps {
                 script {
                     def base
@@ -145,6 +200,7 @@ pipeline {
 {%- if gate == 'python' %}
 
         stage('Install') {
+            options { timeout(time: minutesOf('Install'), unit: 'MINUTES') }
             steps {
                 sh 'uv sync --frozen'
             }
@@ -155,6 +211,7 @@ pipeline {
 {%- if jenkins_status_read_credential %}
             when { expression { return env.JUDGED_AT_PR != 'true' } }
 {%- endif %}
+            options { timeout(time: minutesOf('Gate'), unit: 'MINUTES') }
             steps {
                 script {
                     def status = sh(returnStatus: true, script: 'scripts/gate "$GATE_BASE"')
@@ -173,6 +230,7 @@ pipeline {
         // fails it has reported its tests and gate first.
         stage('Version') {
             when { changeRequest target: 'main' }
+            options { timeout(time: minutesOf('Version'), unit: 'MINUTES') }
             steps {
                 sh 'scripts/release raised "$CHANGE_TARGET"'
             }
@@ -183,6 +241,7 @@ pipeline {
         // to docs alone builds nothing. On main, Release runs it itself when it releases.
         stage('Package') {
             when { changeRequest() }
+            options { timeout(time: minutesOf('Package'), unit: 'MINUTES') }
             steps {
                 sh 'scripts/release package-if-changed "$GATE_BASE"'
             }
@@ -198,6 +257,7 @@ pipeline {
         // "Releases").
         stage('Release') {
             when { branch 'main' }
+            options { timeout(time: minutesOf('Release'), unit: 'MINUTES') }
             steps {
                 script {
                     def due

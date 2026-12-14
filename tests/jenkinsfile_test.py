@@ -2,8 +2,9 @@
 """Tests for the template's Jenkinsfile and the `jenkinsfile` answer: run
 `python3 tests/jenkinsfile_test.py` (needs jinja2, uv and git).
 
-Archive renders the Jenkinsfile with jinja2, as Copier would, for `ci: jenkins` with each gate
-that has a report, and reads the rendered pipeline's text.
+Archive and StageTimeouts render the Jenkinsfile with jinja2, as Copier would, for `ci: jenkins`
+(Archive with each gate that has a report, StageTimeouts with every combination of the answers
+that decide which stages render), and read the rendered pipeline's text.
 
 Jenkinsfile renders the template with Copier from a scratch template repository holding this
 checkout's copier.yml, template/ and init/ (uncommitted changes included) in two commits: the
@@ -25,14 +26,15 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = next((ROOT / "template").glob("*Jenkinsfile*"))
 # The answers the Jenkinsfile reads besides `gate`, as copier.yml's Jenkins block would give them.
 ANSWERS = {"jenkins_agent_label": "linux", "jenkins_notify_email": "", "release": False,
-           "jenkins_release_credential": "", "jenkins_status_read_credential": ""}
+           "jenkins_release_credential": "", "jenkins_status_read_credential": "",
+           "jenkins_status_login": "x-ci[bot]"}
 
 
-def render(gate: str) -> str:
-    """The Jenkinsfile rendered for `gate`; a variable the template reads that ANSWERS lacks
-    fails the render rather than rendering empty."""
+def render(gate: str, **answers) -> str:
+    """The Jenkinsfile rendered for `gate`, with `answers` over ANSWERS; a variable the template
+    reads that neither gives fails the render rather than rendering empty."""
     env = jinja2.Environment(keep_trailing_newline=True, undefined=jinja2.StrictUndefined)
-    return env.from_string(TEMPLATE.read_text(encoding="utf-8")).render(gate=gate, **ANSWERS)
+    return env.from_string(TEMPLATE.read_text(encoding="utf-8")).render(gate=gate, **{**ANSWERS, **answers})
 
 
 class Archive(unittest.TestCase):
@@ -44,6 +46,49 @@ class Archive(unittest.TestCase):
                 patterns = re.search(r"artifacts: '([^']*)'", steps[0]).group(1)
                 self.assertEqual({p.strip() for p in patterns.split(",")}, {"quality.md", "quality.json"})
                 self.assertIn("allowEmptyArchive: true", steps[0])
+
+
+def function(text: str, signature: str) -> str:
+    """The body of the top-level Groovy function that `signature` opens in `text`, up to the
+    first line that is a lone closing brace."""
+    return text.split(signature + " {\n", 1)[1].split("\n}\n", 1)[0]
+
+
+class StageTimeouts(unittest.TestCase):
+    COMBINATIONS = [dict(gate=g, release=r, jenkins_status_read_credential=c, jenkins_release_credential="rel")
+                    for g in ("python", "own") for r in (False, True) for c in ("", "rd")]
+
+    def test_the_map_names_exactly_the_rendered_stages_and_each_stage_takes_its_bound_from_it(self):
+        for answers in self.COMBINATIONS:
+            with self.subTest(**answers):
+                text = render(**answers)
+                minutes = dict(re.findall(r"(?m)^\s*'([^']+)': (\d+),$", function(text, "Map stageMinutes()")))
+                parts = re.split(r"(?m)^ {8}stage\('([^']+)'\) \{\n", text.split("\n    post {")[0])
+                stages = dict(zip(parts[1::2], parts[2::2]))
+                self.assertEqual(set(stages), set(minutes))
+                self.assertEqual(len(stages), len(parts) // 2, "a stage name rendered twice")
+                for name, body in stages.items():
+                    bounds = re.findall(r"timeout\(time: ([^,]+), unit: 'MINUTES'\)|timeout --kill-after=\S+ (\S+)",
+                                        body)
+                    if name == "Judged at PR":
+                        self.assertNotIn("options", body, "a stage timeout would abort where a hung script must judge")
+                        self.assertIn(f"def limit = minutesOf('{name}')", body)
+                        self.assertEqual(bounds, [("", "${limit}m")])
+                    else:
+                        self.assertEqual(bounds, [(f"minutesOf('{name}')", "")], name)
+
+    def test_the_build_timeout_is_the_stages_sum_plus_a_margin(self):
+        text = render("own", release=True, jenkins_release_credential="rel", jenkins_status_read_credential="rd")
+        options = text.split("\n    options {\n", 1)[1].split("\n    }\n", 1)[0]
+        self.assertEqual(re.findall(r"timeout\(time: ([^,]+),", options), ["buildMinutes()"])
+        body = function(text, "int buildMinutes()")
+        self.assertIn("for (int bound in stageMinutes().values())", body)
+        self.assertIn("minutes += bound", body)
+
+    def test_a_stage_the_map_lacks_fails_the_build_naming_it(self):
+        body = function(render("own"), "int minutesOf(String stage)")
+        self.assertIn("def minutes = stageMinutes()[stage]", body)
+        self.assertRegex(body, r"if \(minutes == null\) \{\n\s*error\(\"[^\"]*\$\{stage\}[^\"]*\"\)")
 
 
 # tests/lint-workflows' pin; a new Copier release reaches CI only by a commit.
