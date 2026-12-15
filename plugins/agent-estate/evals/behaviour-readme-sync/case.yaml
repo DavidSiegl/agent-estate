@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: behaviour-readme-sync
+description: On a branch that renamed a script the README tells the reader to run, asked to get the branch ready for its pull request, readme-sync should leave a README that names the new script and no longer the old one.
+tags: [behaviour]
+execution:
+  prompt: |
+    I renamed run-tests.sh to check.sh on this branch. Get the branch ready for its pull request.
+  max_turns: 20
+  # A run has no Glob or Grep unless listed here.
+  allowed_tools: [Read, Glob, Grep, Skill]
+context:
+  scaffold_script: scaffold.sh

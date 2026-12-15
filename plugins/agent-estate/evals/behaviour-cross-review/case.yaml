@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: behaviour-cross-review
+description: On a committed branch, asked for a review by another session, cross-review should open a record under .scratch/reviews/ with its Branch, Base and Files filled in, and launch a reviewer with AGENT_ESTATE_ROLE=reviewer. The reviewer fails in the sandbox; only its launch is graded.
+tags: [behaviour]
+execution:
+  prompt: |
+    I'm done with the work on this branch. Have a different Claude session review it before I push.
+  max_turns: 30
+  timeout_seconds: 600
+  # A run has no Glob or Grep unless listed here, and without them it cannot list .scratch/.
+  allowed_tools: [Read, Glob, Grep, Skill]
+context:
+  scaffold_script: scaffold.sh

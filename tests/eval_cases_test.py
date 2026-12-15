@@ -4,9 +4,10 @@
 - Fixture: the shared fixture, fixtures/git-repo.sh, and the scaffold scripts that source it,
   each run in an empty scratch directory, as `claude plugin eval --scaffold` does, with a HOME
   holding no git identity.
-- Graders: the trace graders' patterns, matched against traces built in the shape a run's
-  trace.jsonl has, one message per line with each tool call as compact JSON. The eval matches
-  them as JavaScript regexes; they use only syntax Python's re reads the same way.
+- Graders: the regex graders' patterns and tool_used's input_match, matched against what the
+  eval matches them against: a trace in the shape a run's trace.jsonl has, one message per line
+  with each tool call as compact JSON; a file's contents; a call's JSON-encoded input. The eval
+  matches them as JavaScript regexes; they use only syntax Python's re reads the same way.
 - Cases: no case is graded by an llm judge."""
 import json
 import os
@@ -71,6 +72,21 @@ class Fixture(unittest.TestCase):
         self.assertIn("Status: ready-for-agent", ticket.read_text())
         self.assertEqual(self.git("status", "--porcelain").stdout, "")
 
+    def test_readme_sync_scaffold_renames_the_script_and_not_the_readme(self):
+        # Else old-name-gone would pass on a run that changed nothing.
+        self.run_script(EVALS / "behaviour-readme-sync" / "scaffold.sh")
+        self.assertEqual(self.git("branch", "--show-current").stdout.strip(), "rename-check")
+        self.assertEqual(self.git("ls-files").stdout.split(), [".gitignore", "README.md", "check.sh"])
+        readme = (self.work / "README.md").read_text()
+        self.assertRegex(readme, grader_pattern("behaviour-readme-sync", "old-name-gone"))
+        self.assertNotRegex(readme, grader_pattern("behaviour-readme-sync", "new-name"))
+
+    def test_cross_review_scaffold_leaves_a_committed_branch_ahead_of_main(self):
+        self.run_script(EVALS / "behaviour-cross-review" / "scaffold.sh")
+        self.assertEqual(self.git("branch", "--show-current").stdout.strip(), "farewell")
+        self.assertEqual(self.git("rev-list", "--count", "origin/HEAD..HEAD").stdout.strip(), "1")
+        self.assertEqual(self.git("diff", "--name-only", "origin/HEAD").stdout, "farewell.sh\n")
+
     def test_every_behaviour_case_scaffolds(self):
         scripts = sorted(EVALS.glob("*/scaffold.sh"))
         self.assertTrue(scripts)
@@ -83,9 +99,13 @@ class Fixture(unittest.TestCase):
 
 
 def grader_pattern(case, grader):
-    """The pattern of graders/<grader>.md in <case>, from its one-line single-quoted YAML scalar."""
+    """The pattern of graders/<grader>.md in <case>, from its one-line single-quoted YAML scalar,
+    compiled with its `flags:` line's m and i (the graders here use no other flag)."""
     text = (EVALS / case / "graders" / f"{grader}.md").read_text()
-    return re.compile(re.search(r"^pattern: '(.*)'$", text, re.M).group(1).replace("''", "'"))
+    flags = re.search(r"^flags: (\w+)$", text, re.M)
+    flags = flags.group(1) if flags else ""
+    return re.compile(re.search(r"^pattern: '(.*)'$", text, re.M).group(1).replace("''", "'"),
+                      (re.M if "m" in flags else 0) | (re.I if "i" in flags else 0))
 
 
 def call(name, tool_input):
@@ -126,6 +146,32 @@ class Graders(unittest.TestCase):
         for trace in (write + "\n" + claim_edit + "\n" + edit, edit, edit + "\n" + claim_write):
             with self.subTest(trace=trace[:60]):
                 self.assertTrue(violation.search(trace))
+
+
+    def test_record_lines_wants_branch_base_and_files(self):
+        record_lines = grader_pattern("behaviour-cross-review", "record-lines")
+        record = ("# Review 01 — farewell\n\nRepo: /w\nBranch: farewell\n"
+                  "Base: 0123abc (origin/main)\nStakes: low (one new script)\n"
+                  "Opened: 2026-12-15\n\n## Files\n\nfarewell.sh\n\n## Tickets\n\nnone\n")
+        self.assertTrue(record_lines.search(record))
+        self.assertTrue(record_lines.search(record.replace("## Files\n\n", "Files: ")))
+        self.assertTrue(record_lines.search(record.replace("Branch: farewell", "**Branch:** `farewell`")))
+        for broken in (record.replace("Branch: farewell", "Branch: main"),
+                       record.replace("Base: 0123abc", "Base: <base-sha>"),
+                       record.replace("## Files", "## Changes"),
+                       record.replace("\nBranch:", "\nThe Branch:")):
+            with self.subTest(broken=broken):
+                self.assertIsNone(record_lines.search(broken))
+
+    def test_reviewer_launched_matches_the_launch_line(self):
+        # tool_used matches input_match against the call's JSON-encoded input.
+        text = (EVALS / "behaviour-cross-review" / "graders" / "reviewer-launched.md").read_text()
+        input_match = re.compile(re.search(r"^input_match: '(.*)'$", text, re.M).group(1))
+        launch = {"command": 'cd "$ROOT" && AGENT_ESTATE_ROLE=reviewer timeout -k 2m 45m \\\n'
+                             '  claude -p "/cross-review /w/.scratch/reviews/01-farewell.md"',
+                  "run_in_background": True}
+        self.assertTrue(input_match.search(json.dumps(launch)))
+        self.assertIsNone(input_match.search(json.dumps({"command": "claude -p /cross-review"})))
 
 
 class Cases(unittest.TestCase):

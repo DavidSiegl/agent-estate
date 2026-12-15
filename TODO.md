@@ -24,6 +24,14 @@
 
 ## Open issues
 
+- **An eval run's Bash cannot write to its workspace.** Under `claude plugin eval` 2.1.347 on Linux, with Bash
+  granted, every write from Bash fails with "Read-only file system" (a plain `mv` as much as `git commit`), though
+  the docs say writes are confined to the workspace, not refused there. So no behaviour case can grade a commit, a
+  branch or a rename the run makes, and `evals/fixtures/git-repo.sh`'s repo-local identity, there so a run can
+  commit, does nothing in a run (`tests/eval_cases_test.py`'s `test_run_can_commit_and_push` checks it outside one).
+  Found by ticket 04 of `skill-evals`. Closes when a run's Bash can write the workspace, or the docs say it cannot
+  and the fixture stops claiming otherwise.
+
 - **A pi lead does not notice its package updated mid-run.** `lead.md`'s L2 checks before each launch that the
   installed agent-estate is the copy whose launch lines the lead follows, with `claude plugin list`; pi installs the
   package on its own, so `pi.md` skips the check, and a launch there can follow lines the version it loads has
