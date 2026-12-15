@@ -53,10 +53,11 @@ HERE = Path(__file__).resolve().parent
 
 GATE_DEV_TOOLS = ["mutmut", "mypy", "pymarkdownlnt", "pytest", "pytest-cov", "pytest-randomly", "ruff"]
 # What each kind of scripts/gate writes at the repo root (the --gate answer); `own` is what
-# the starter gate's header invites: the report and the tests' JUnit XML.
+# the starter gate's header invites: its reports (quality.md, and quality.json under Jenkins)
+# and the tests' JUnit XML.
 GATE_OUTPUTS = {
     "python": [".coverage", "coverage.xml", "test-results.xml", "quality.md", "quality.json"],
-    "own": ["quality.md", "test-results*.xml"],
+    "own": ["quality.md", "quality.json", "test-results*.xml"],
     "none": [],
 }
 # The lines that point CLAUDE.md and AGENTS.md at docs/agents/README.md: an import for

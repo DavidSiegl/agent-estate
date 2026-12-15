@@ -55,8 +55,9 @@ for a sha past the newest tag, use it on a scratch copy and discard it, never co
 sha as a newer version than the tag, so the repo's next plain `copier update` refuses it as a downgrade until a later
 tag exists.
 
-The files Copier rendered (`docs/agents/*`, `scripts/gate`) are three-way merged with local edits, except a
-repo-owned gate (`gate: own`): Copier writes its starter `scripts/gate` once and never again. `apply.py` reruns
+The files Copier rendered (`docs/agents/*`, `scripts/gate`, `Jenkinsfile`) are three-way merged with local edits,
+except the repo-owned ones, which Copier writes once and never again: the starter `scripts/gate` of `gate: own`,
+and the `Jenkinsfile` of `jenkinsfile: own` (under "Jenkins" below). `apply.py` reruns
 and is idempotent. `CLAUDE.md` only gains an `@docs/agents/README.md` import line, and `AGENTS.md`, for tools other
 than Claude Code, a line telling them to read that file, so neither's own text is ever rewritten. An `AGENTS.md` that
 is a symlink to `CLAUDE.md` is left alone.
@@ -106,6 +107,21 @@ whose login is the `jenkins_status_login` answer. 15368 is GitHub Actions' own.
 
 ### Jenkins
 
+`jenkinsfile` says who keeps the `Jenkinsfile`: `template` (the default), which each `copier update` rewrites with
+the template's, merging your edits; or `own`, for a repo whose pipeline has moved past the template's: Copier writes
+the template's file on the first render and never touches it again, as with `gate: own`. Add
+`-d jenkinsfile=own` to an update to take a rendered one over. An owned Jenkinsfile still has to report
+`continuous-integration/jenkins/pr-head` through the GitHub App whose login is `jenkins_status_login`, since
+auto-merge and the `ci-cd` ruleset trust that status alone, and template improvements to the Jenkinsfile no longer
+reach it: copy them over by hand. Nor do the answers rendered only into it: `jenkins_agent_label`,
+`jenkins_notify_email`, `release` and `jenkins_release_credential` shape it on the first render alone, and an update
+that changes one records the new value without touching the file. `jenkins_status_read_credential` is the same for
+the Jenkinsfile's Judged at PR stage: set on an update, it renders `ci/judged-at-pr.sh` (below) but no stage that runs
+it, so an owned Jenkinsfile calls the script itself if it wants the skip. With `release`, an owned Jenkinsfile takes on
+running `scripts/release raised` on a pull request and `scripts/release publish` on `main` (below), as the
+template's Version and Release stages do. The setup below is what the template's Jenkinsfile needs; an owned one needs
+whatever its own stages use.
+
 The generated `Jenkinsfile` expects, as octoflow-ai's does (its `docs/quality-gate.md`, "Jenkins setup", has the
 reasons):
 
@@ -121,7 +137,18 @@ reasons):
 - an **agent labelled `jenkins_agent_label`** (default `untrusted`) that holds nothing an agent should not have,
   restricted per node with the Job Restrictions plugin, with `git` and what `scripts/gate` needs on it (for
   `gate: python`: `uv`, `curl`, `shellcheck` and `actionlint`, and the platform the release's `gate` runs on, above),
-  and also `gh` when `release` is on.
+  and also `gh` when `release` is on or `jenkins_status_read_credential` is set, the latter with GNU coreutils'
+  `timeout` (it takes `--kill-after`).
+- optionally, a **string credential** named by `jenkins_status_read_credential` (default empty), holding a GitHub
+  token with Contents, Pull requests and Commit statuses all read on this repo. With it, a build of `main` first runs
+  `ci/judged-at-pr.sh` with that token, and skips Change and Gate when the build of a pull request into `main`
+  already passed `pr-head`, posted as `jenkins_status_login`, on a head with the same tree that contains the last
+  commit `main` built successfully (the script's header has the rule). It tells that pull request's build by the
+  `PR-<number>` job in the status's link, so Jenkins's root URL must be set. Whatever stops the script, the build runs
+  the gate itself. The script is code the agents can change and runs on their agent, so the token must not be the
+  job's GitHub App credential, nor any token that posts as `jenkins_status_login`: with one, they could forge the
+  status auto-merge and this check trust. A token the agents already hold, or a fine-grained one limited to this repo
+  that can only read, will do. Empty, every build of `main` runs the gate;
 - the **JUnit** plugin, 1.51 or later for the `junit` step's options (`skipMarkingBuildUnstable` came in 1.51), which
   shows the JUnit reports `scripts/gate` leaves (the Jenkinsfile's `post` names them), and with `jenkins_notify_email`
   set, the **Email Extension** plugin and a working mail server in Jenkins's configuration: the job then mails that
@@ -130,12 +157,12 @@ reasons):
 ### Releases
 
 With `release`, a merge into `main` whose version has no GitHub release yet is released as `v<version>` by
-`scripts/release publish`, and CI's Version stage (Jenkins) or step (GitHub Actions) fails a pull request into `main`
-that changes a released path without raising the version. The `ci-cd` ruleset merges only a pull request up to date
-with `main`, and auto-merge updates one that is behind, so a pull request overtaken by another that raised to the
-same version fails that check on its new head and is not merged. The version is read from the first of
-`pyproject.toml`, `Cargo.toml`, `package.json` or `VERSION` that holds one. `scripts/release`'s header is the rule:
-which file, which paths are exempt, and how versions compare.
+`scripts/release publish`, and CI's Version stage (Jenkins, or an owned Jenkinsfile's own check) or step (GitHub
+Actions) fails a pull request into `main` that changes a released path without raising the version. The `ci-cd`
+ruleset merges only a pull request up to date with `main`, and auto-merge updates one that is behind, so a pull
+request overtaken by another that raised to the same version fails that check on its new head and is not merged.
+The version is read from the first of `pyproject.toml`, `Cargo.toml`, `package.json` or `VERSION` that holds one.
+`scripts/release`'s header is the rule: which file, which paths are exempt, and how versions compare.
 
 On GitHub Actions, the Gate workflow's `package` and `publish` jobs release on each push to `main` that passes the
 gate, with the workflow's own token, so they need no secret; a merge auto-merge makes with `AUTOMERGE_TOKEN` triggers

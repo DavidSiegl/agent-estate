@@ -7,10 +7,12 @@ _subdirectory: template
 # 9.6 is the first to give tasks _copier_operation, which init/apply.py needs.
 _min_copier_version: "9.6"
 
-# A repo-owned gate is the repo's from its first render: scripts/gate is a starter that
-# `copier update` never overwrites. The octoflow-gate one stays the template's.
+# A repo-owned file is the repo's from its first render: Copier writes the template's once
+# and `copier update` never overwrites it. scripts/gate is a starter with `gate: own` (the
+# octoflow-gate one stays the template's); the Jenkinsfile, with `jenkinsfile: own`.
 _skip_if_exists:
   - "{% if gate == 'own' %}scripts/gate{% endif %}"
+  - "{% if jenkinsfile == 'own' %}Jenkinsfile{% endif %}"
 
 # Post-copy and post-update steps that are not template files: they edit files the repo
 # already owns (.gitignore, CLAUDE.md, pyproject.toml) and set state outside the tree.
@@ -90,6 +92,18 @@ jenkins_agent_label:
     {% if ci == 'jenkins' and (not jenkins_agent_label or "'" in jenkins_agent_label
     or '\\' in jenkins_agent_label) %}Give an agent label, without ' or \{% endif %}
 
+# A Jenkinsfile edited past the template's (octoflow-gate's own stages) would need its edits merged by hand on
+# every update; owning it ends that, and template improvements stop reaching it, as do later changes to the
+# answers it renders (the jenkins_* ones, release). README.md's "Jenkins" says what an owned one must still do.
+jenkinsfile:
+  type: str
+  help: Who keeps the Jenkinsfile
+  choices:
+    The template, rewritten by each copier update: template
+    The repo, written once from the template and never updated: own
+  default: template
+  when: "{{ ci == 'jenkins' }}"
+
 jenkins_status_login:
   type: str
   help: GitHub login Jenkins's GitHub App posts statuses as ("<app-slug>[bot]")
@@ -101,6 +115,21 @@ jenkins_status_login:
     {% if ci == 'jenkins' and not (jenkins_status_login.endswith('[bot]') and jenkins_status_login[:-5]
     and not jenkins_status_login[:-5].strip('abcdefghijklmnopqrstuvwxyz0123456789-')) %}An App posts as
     <slug>[bot], the slug in lowercase letters, digits and -{% endif %}
+
+jenkins_status_read_credential:
+  type: str
+  help: >-
+    Jenkins secret-text credential holding a GitHub token for this repo with Contents, Pull requests and Commit
+    statuses all read, never one that posts as jenkins_status_login, with which a build of main skips the gate when
+    a pull request build already passed its tree (empty: every build of main runs it)
+  default: ""
+  when: "{{ ci == 'jenkins' }}"
+  # Empty by default, so a repo updating from before it gets the Jenkinsfile it had. The id is rendered into a
+  # single-quoted Groovy string in the Jenkinsfile, which a ' or \ would break. Why the token must not post as
+  # jenkins_status_login: README.md, "Jenkins".
+  validator: >-
+    {% if ci == 'jenkins' and ("'" in jenkins_status_read_credential or '\\' in jenkins_status_read_credential)
+    %}Give a credential id without ' or \, or leave it empty{% endif %}
 
 jenkins_notify_email:
   type: str
