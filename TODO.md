@@ -32,6 +32,14 @@
   Found by ticket 04 of `skill-evals`. Closes when a run's Bash can write the workspace, or the docs say it cannot
   and the fixture stops claiming otherwise.
 
+- **`behaviour-readme-sync` passes without the plugin too.** Its run scores 1.00 in both arms (Δ 0): the model
+  finds the branch's rename of `run-tests.sh` from git and fixes the README unaided, so the case cannot fail when
+  `readme-sync` is broken or never fires. The `skill-evals` spec asks only for the with-plugin outcome, and the lead
+  ruled so on review 05, F1. Open for the whole suite: whether a behaviour case must also tell its skill from the
+  no-plugin baseline, as `tests/evals` already runs that arm. Closes when that is decided, and either the suite (or
+  `tests/evals`) requires a positive Δ for a behaviour case and `behaviour-readme-sync` asks for something only the
+  skill brings, or the README says a behaviour case grades only the outcome.
+
 - **A release whose upload is cut off stays half published.** Review 13 (jenkinsfile-own-04), raised and not
   recorded: "any abort during publish (timeout, a manual abort, a lost agent) leaves a GitHub release missing assets
   for good, since `gh release create` makes the release and uploads in one step and `is_due` then says it exists
