@@ -170,8 +170,18 @@ class Graders(unittest.TestCase):
         launch = {"command": 'cd "$ROOT" && AGENT_ESTATE_ROLE=reviewer timeout -k 2m 45m \\\n'
                              '  claude -p "/cross-review /w/.scratch/reviews/01-farewell.md"',
                   "run_in_background": True}
-        self.assertTrue(input_match.search(json.dumps(launch)))
-        self.assertIsNone(input_match.search(json.dumps({"command": "claude -p /cross-review"})))
+        one_line = {"command": "R=/w/.scratch/reviews; AGENT_ESTATE_ROLE=reviewer timeout -k 2m 45m "
+                               'claude -p "/cross-review $R/01-farewell.md" > "$R/logs/01-farewell-r1.jsonl"'}
+        for tool_input in (launch, one_line):
+            with self.subTest(tool_input=tool_input["command"][:40]):
+                self.assertTrue(input_match.search(json.dumps(tool_input)))
+        # Calls that name the role or the CLI without launching the reviewer.
+        for command in ("claude -p /cross-review",
+                        "grep -n 'AGENT_ESTATE_ROLE=reviewer' /p/skills/cross-review/open.md",
+                        "cat /p/skills/cross-review/open.md | grep AGENT_ESTATE_ROLE=reviewer",
+                        "AGENT_ESTATE_ROLE=reviewer; echo \"then run claude -p\""):
+            with self.subTest(command=command):
+                self.assertIsNone(input_match.search(json.dumps({"command": command})))
 
 
 class Cases(unittest.TestCase):

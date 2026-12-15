@@ -249,8 +249,8 @@ credential, so neither `tests/run` nor CI runs them; the script prints what each
 under `plugins/agent-estate/evals/results/`, which is never committed. A behaviour case is a `case.yaml` whose
 scaffold script sources `evals/fixtures/git-repo.sh`, which sets up the repo the skills expect: a bare origin,
 `origin/HEAD`, and `.scratch/` ignored. In a run, Bash can read the repo but not write to it, so a case grades what
-the Write and Edit tools leave, and a change the run would need git for is made by the scaffold. A change to the cases is a change to the plugin, so it raises the plugin's
-version too.
+the Write and Edit tools leave, and a change the run would need git for is made by the scaffold. A change to the
+cases is a change to the plugin, so it raises the plugin's version too.
 
 ## License
 
