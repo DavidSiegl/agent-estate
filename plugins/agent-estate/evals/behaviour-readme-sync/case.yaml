@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: behaviour-readme-sync
+description: On a branch that renamed a script the README tells the reader to run, asked to get the branch ready for its pull request, readme-sync should find the rename from the branch and leave a README that names the new script and no longer the old one.
+tags: [behaviour]
+execution:
+  # The prompt names neither script: finding what the branch renamed is the skill's to do
+  # (skills/readme-sync/SKILL.md, What to check), and a prompt naming both lets any model pass.
+  prompt: |
+    I'm done with this branch. Get it ready for its pull request.
+  max_turns: 20
+  # A run has no Glob or Grep unless listed here.
+  allowed_tools: [Read, Glob, Grep, Skill]
+context:
+  scaffold_script: scaffold.sh
