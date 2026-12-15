@@ -23,6 +23,12 @@
 # pass's `claude plugin eval` failed, that is exited with anything but 0 or 2 (a case scored
 # below 0.8 or failed to load, or the eval crashed or was interrupted); else 2 when a run
 # was cut short (a rejected credential); else 0. Each pass's own status is printed.
+#
+# A run that ends in an error makes the eval keep its sandbox, sealed read-only, in $TMPDIR,
+# and prints where. A trigger run always does, since it runs out of turns once its skill
+# has fired, so the trigger pass runs with a TMPDIR of this script's own, removed on exit:
+# it leaves nothing behind, and nothing another eval kept is touched. A behaviour run keeps
+# one only when it failed, and that sandbox stays for you to inspect and delete.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 plugin=$root/plugins/agent-estate
@@ -82,6 +88,11 @@ has_cases() {
     return 1
 }
 
+eval_tmp=$(mktemp -d) || exit 1
+# The kept sandboxes are read-only and hold a mode-000 directory, so rm alone cannot
+# remove them.
+trap 'chmod -R u+rwx "$eval_tmp" && rm -rf "$eval_tmp" || echo "tests/evals: could not remove $eval_tmp" >&2' EXIT
+
 summary=()
 worst=0
 for pass in "${passes[@]}"; do
@@ -90,14 +101,14 @@ for pass in "${passes[@]}"; do
         continue
     fi
     case $pass in
-        trigger) flags=(--ablation none) ;;
-        behaviour) flags=(--scaffold --allow-tools Bash Write Edit) ;;
+        trigger) flags=(--ablation none) env=(TMPDIR="$eval_tmp") ;;
+        behaviour) flags=(--scaffold --allow-tools Bash Write Edit) env=() ;;
     esac
     [ -n "$case_glob" ] && flags+=(--case "$case_glob")
     stamp=$(date -u +%Y-%m-%dT%H-%M-%SZ) || exit 1
     out=$evals/results/$stamp-$pass
     echo "== $pass"
-    claude plugin eval "$plugin" --tag "$pass" "${flags[@]}" --output-dir "$out" \
+    env "${env[@]}" claude plugin eval "$plugin" --tag "$pass" "${flags[@]}" --output-dir "$out" \
         --trust-plugin --no-publish --threshold 0.8
     status=$?
     # Any failure outranks 2 (the run was cut short), which outranks 0.

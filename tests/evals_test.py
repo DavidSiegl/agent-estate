@@ -6,6 +6,7 @@ arguments and writes the aggregate-result.json a real eval would. Nothing here c
 model or costs money."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,8 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # A claude that appends its arguments to $CLAUDE_LOG as one line, writes an
-# aggregate-result.json costing $CLAUDE_COST into its --output-dir, and exits with the
-# status $CLAUDE_STATUS_<tag> gives the pass its --tag names (0 when unset).
+# aggregate-result.json costing $CLAUDE_COST into its --output-dir, keeps a sandbox in
+# $TMPDIR sealed the way a real eval keeps a failed run's (a read-only claude-eval-<tag>
+# holding a mode-000 sealed/), and exits with the status $CLAUDE_STATUS_<tag> gives the pass
+# its --tag names (0 when unset).
 FAKE_CLAUDE = r"""#!/bin/sh
 echo "$*" >> "$CLAUDE_LOG"
 out= tag=
@@ -24,10 +27,64 @@ while [ $# -gt 0 ]; do
     shift
 done
 mkdir -p "$out" && printf '{"costUsd": %s}' "$CLAUDE_COST" > "$out/aggregate-result.json"
+kept=$TMPDIR/claude-eval-$tag
+mkdir -p "$kept/sealed/home" && chmod 000 "$kept/sealed" && chmod 500 "$kept"
 eval "exit \${CLAUDE_STATUS_$tag:-0}"
 """
 # What tests/evals runs besides claude, bwrap and socat.
-TOOLS = ["bash", "dirname", "basename", "grep", "date", "mkdir", "python3"]
+TOOLS = ["bash", "dirname", "basename", "grep", "date", "mkdir", "python3", "mktemp", "chmod",
+         "rm", "env"]
+
+
+def case_files(evals):
+    """The prompt.md and case.yaml of every case directory directly under evals."""
+    return [*sorted(evals.glob("*/prompt.md")), *sorted(evals.glob("*/case.yaml"))]
+
+
+def case_tags(file):
+    """The items of the case file's first `tags: [...]` line, read as tests/evals's has_cases
+    reads them, which is the rule's home; [] when it has none."""
+    m = re.search(r"^tags:[^\[\n]*\[([^\]\n]*)\]", file.read_text(), re.M)
+    return m.group(1).replace(",", " ").split() if m else []
+
+
+def trigger_case_problems(plugin):
+    """Why plugin's trigger cases do not give each skill the model may invoke exactly one
+    case, trigger-<skill>, whose Skill grader names that skill and no other; [] when they do.
+    A trigger case is one tests/evals --tag trigger runs (case_tags)."""
+    skills = [d.name for d in sorted((plugin / "skills").iterdir())
+              if (d / "SKILL.md").exists() and not re.search(
+                  r"^disable-model-invocation:\s*true", (d / "SKILL.md").read_text(), re.M)]
+    problems = []
+    named = {s: [] for s in skills}
+    for f in case_files(plugin / "evals"):
+        if "trigger" not in case_tags(f):
+            continue
+        case = f.parent.name
+        patterns = []
+        for grader in sorted((f.parent / "graders").glob("*.md")):
+            text = grader.read_text()
+            if re.search(r"^type:\s*tool_used$", text, re.M) and \
+                    re.search(r"^tool:\s*Skill$", text, re.M):
+                m = re.search(r"^input_match:\s*'(.*)'$", text, re.M)
+                patterns.append(m.group(1) if m else "(?!)")
+        if len(patterns) != 1:
+            problems.append(f"{case} has {len(patterns)} Skill graders")
+            continue
+        # The tool's Skill input, with and without the plugin's prefix.
+        hits = [s for s in skills
+                if re.search(patterns[0], json.dumps({"skill": f"agent-estate:{s}"}))
+                and re.search(patterns[0], json.dumps({"skill": s}))]
+        if len(hits) != 1:
+            problems.append(f"{case} names {len(hits)} skills: {', '.join(hits)}")
+            continue
+        named[hits[0]].append(case)
+        if case != f"trigger-{hits[0]}":
+            problems.append(f"{case} names {hits[0]} but is not called trigger-{hits[0]}")
+    for s, cases in named.items():
+        if len(cases) != 1:
+            problems.append(f"{s} has {len(cases)} trigger cases: {', '.join(sorted(cases))}")
+    return problems
 
 
 class Evals(unittest.TestCase):
@@ -45,6 +102,13 @@ class Evals(unittest.TestCase):
             self.assertIsNotNone(path, f"{tool} is not on PATH")
             (self.bin / tool).symlink_to(path)
         self.log = self.tmp / "claude.log"
+        # The TMPDIR the script is started with; a real eval keeps sandboxes in it.
+        self.tmpdir = self.tmp / "tmp"
+        self.tmpdir.mkdir()
+
+    def tearDown(self):
+        # A sealed sandbox left behind would make the scratch tree's cleanup fail.
+        subprocess.run(["chmod", "-R", "u+rwx", str(self.tmp)], check=True)
 
     def case(self, name, tag):
         """A case directory under evals/ named name, tagged tag."""
@@ -56,7 +120,8 @@ class Evals(unittest.TestCase):
         (self.bin / name).chmod(0o755)
 
     def run_evals(self, *args, **statuses):
-        env = {"PATH": str(self.bin), "CLAUDE_LOG": str(self.log), "CLAUDE_COST": "0.254",
+        env = {"PATH": str(self.bin), "TMPDIR": str(self.tmpdir), "CLAUDE_LOG": str(self.log),
+               "CLAUDE_COST": "0.254",
                **{f"CLAUDE_STATUS_{k}": str(v) for k, v in statuses.items()}}
         return subprocess.run([str(self.bin / "bash"), str(self.tmp / "tests" / "evals"), *args],
                               env=env, capture_output=True, text=True)
@@ -161,15 +226,57 @@ class Evals(unittest.TestCase):
         self.assertIn("no case matches", r.stderr)
         self.assertEqual(self.calls(), [])
 
+    def test_removes_the_sandboxes_trigger_runs_kept_and_nothing_else(self):
+        # A trigger run's kept sandbox goes; a failed behaviour run's stays to be inspected,
+        # and so does one another eval kept.
+        self.case("t", "trigger")
+        self.case("b", "behaviour")
+        for tool in ("bwrap", "socat"):
+            self.tool(tool)
+        self.tool("claude", FAKE_CLAUDE)
+        other = self.tmpdir / "claude-eval-another-run"
+        other.mkdir()
+        for statuses in ({}, {"trigger": 1, "behaviour": 130}):
+            r = self.run_evals(**statuses)
+            self.assertEqual(sorted(self.tmpdir.iterdir()),
+                             [other, self.tmpdir / "claude-eval-behaviour"], r.stderr)
+
+    def test_every_model_invocable_skill_has_one_trigger_case(self):
+        self.assertEqual(trigger_case_problems(ROOT / "plugins" / "agent-estate"), [])
+
+    def test_trigger_case_problems_reads_cases_as_the_runner_does(self):
+        plugin = self.tmp / "plugins" / "agent-estate"
+        for skill, extra in (("a", ""), ("b", ""), ("off", "disable-model-invocation: true\n")):
+            (plugin / "skills" / skill).mkdir(parents=True)
+            (plugin / "skills" / skill / "SKILL.md").write_text(f"---\nname: {skill}\n{extra}---\n")
+
+        def case(name, skill, tags, file="prompt.md"):
+            (self.evals / name / "graders").mkdir(parents=True)
+            (self.evals / name / file).write_text(f"---\ntags: [{tags}]\n---\n")
+            (self.evals / name / "graders" / "skill.md").write_text(
+                "---\ntype: tool_used\ntool: Skill\n"
+                f"input_match: '\"skill\"\\s*:\\s*\"(?:agent-estate:)?{skill}\"'\n---\n")
+
+        case("trigger-a", "a", "trigger")
+        case("trigger-b", "b", "trigger", "case.yaml")
+        self.assertEqual(trigger_case_problems(plugin), [])
+        # A tag only sharing the pass's prefix does not put a case in the trigger pass.
+        case("slow-a", "a", "trigger-slow")
+        self.assertEqual(trigger_case_problems(plugin), [])
+        case("again-b", "b", "slow, trigger", "case.yaml")
+        self.assertEqual(trigger_case_problems(plugin),
+                         ["again-b names b but is not called trigger-b",
+                          "b has 2 trigger cases: again-b, trigger-b"])
+
     def test_shipped_cases_are_tagged_for_a_pass(self):
         # Every shipped case carries the tags line this script finds a pass's cases by.
         shipped = ROOT / "plugins" / "agent-estate" / "evals"
-        for f in [*shipped.glob("*/prompt.md"), *shipped.glob("*/case.yaml")]:
+        for f in case_files(shipped):
             if f.parent.name == "results":
                 continue
-            tags = [line for line in f.read_text().splitlines() if line.startswith("tags:")]
-            self.assertEqual(len(tags), 1, f)
-            self.assertRegex(tags[0], r"\b(trigger|behaviour)\b", f)
+            lines = [line for line in f.read_text().splitlines() if line.startswith("tags:")]
+            self.assertEqual(len(lines), 1, f)
+            self.assertTrue({"trigger", "behaviour"} & set(case_tags(f)), f)
 
 
 if __name__ == "__main__":
