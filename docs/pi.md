@@ -3,6 +3,9 @@
 Where the plugin behaves differently in [pi](https://pi.dev) than in Claude Code. Installing it is in the
 [README](../README.md#installing-it-in-pi).
 
+The root `package.json` loads the plugin's skills and `plugins/agent-estate/pi/`, an extension that runs the hooks
+in `hooks/hooks.json` as Claude Code would (the header of `pi/index.ts` maps pi's events onto Claude Code's).
+
 - The skills say what to do in pi where they use a tool only Claude Code has (`AskUserQuestion`, subagents,
   background tasks); `cross-review` and `lead` start their sessions with `pi -p`.
 - pi has no subagents, so no `chore` agent, and no permission rules, so neither the `gh pr merge` deny rule nor

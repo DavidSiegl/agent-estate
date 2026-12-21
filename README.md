@@ -1,17 +1,13 @@
 # agent-estate
 
 An agent setup for git repos, kept in one place so it can be applied to a new repo and updated across all of
-them. The answers that name something in your own infrastructure, the GitHub App Jenkins posts statuses as and the
-Jenkins credential it releases with, have no defaults.
+them. It has two parts:
 
-- **`copier.yml`, `template/`, `init/`**: a [Copier](https://copier.readthedocs.io/) template for the per-repo part:
-  the issue tracker (`.scratch/` with optional ticket-sync, or GitHub Issues), the cross-review push gate, and, for a
-  project in any language, a quality gate as `scripts/gate` (octoflow-gate for a uv Python project, else the repo's
-  own), run by Jenkins or GitHub Actions, with optional auto-merge and releases (`scripts/release`). `init/apply.py`
-  does what isn't a template file: `.gitignore`, the `CLAUDE.md` import and `AGENTS.md` pointer, `pyproject.toml`, git config, labels. Its
-  docstring lists every step.
-- **`plugins/agent-estate/`**: the Claude Code plugin for the half that is not per repo: skills, an agent and
-  hooks; [docs/plugin.md](docs/plugin.md) lists them.
+- **A [Copier](https://copier.readthedocs.io/) template** (`copier.yml`, `template/`, `init/`) for what each repo
+  holds: the issue tracker (`.scratch/` with optional ticket-sync, or GitHub Issues), the cross-review push gate, and a
+  quality gate in any language, run by Jenkins or GitHub Actions, with optional auto-merge and releases.
+- **A Claude Code plugin** (`plugins/agent-estate/`) for what every session uses: skills, an agent and hooks.
+  [docs/plugin.md](docs/plugin.md) lists them.
 
 ## Applying it to a repo
 
@@ -22,7 +18,9 @@ uvx copier copy --trust gh:DavidSiegl/agent-estate .
 ```
 
 Copier asks the questions in `copier.yml` and records the answers in `.copier-answers.yml`; commit that file.
-`--trust` lets the template run `init/apply.py`.
+`--trust` lets the template run `init/apply.py`, whose docstring lists what it changes besides the template's files.
+The answers that name something in your own infrastructure, the GitHub App Jenkins posts statuses as and the Jenkins
+credential it releases with, have no defaults.
 
 ## Updating
 
@@ -36,7 +34,8 @@ template's tasks on your machine: check that it is still `gh:DavidSiegl/agent-es
 outside the repo) before you trust it, since any merged change can rewrite it, or add a template to the repo for it
 to name.
 
-[docs/template.md](docs/template.md) says what an update merges and what it leaves alone.
+An update moves to the newest `vX.Y.Z` tag, not to `main`. [docs/template.md](docs/template.md) says what it merges
+and what it leaves alone, and when a repo with auto-merge must run `init/github-rules.py` again.
 
 ## CI and auto-merge
 
@@ -63,8 +62,7 @@ then `claude plugin install agent-estate@agent-estate` once per machine. Interac
 A plugin's own settings may set only `agent` and `subagentStatusLine`, so two things stay with the user:
 
 - **The `gh pr merge` deny rule**, above: in a repo with `automerge`, auto-merge merges pull requests, never an
-  agent. (`core.hooksPath` for the review gate does not need the user's settings: `hooks/git-hooks-path.sh` sets
-  it at session start through `$CLAUDE_ENV_FILE`, for the commands Claude runs only.)
+  agent.
 - **The context handover's token count.** The status line must write the last response's input tokens to
   `$XDG_RUNTIME_DIR/claude-context-tokens-<session_id>`, or without that variable into a private
   `${TMPDIR:-/tmp}/claude-runtime-<uid>` (`hooks/context-handover.sh`'s header has the details);
@@ -74,9 +72,8 @@ Plugin skills are namespaced, as in `agent-estate:cross-review`.
 
 ## Installing it in pi
 
-The repo is also a [pi](https://pi.dev) package: the root `package.json` loads the plugin's skills and
-`plugins/agent-estate/pi/`, an extension that runs the hooks in `hooks/hooks.json` as Claude Code would (the header
-of `pi/index.ts` maps pi's events onto Claude Code's). Once per machine:
+The repo is also a [pi](https://pi.dev) package, with the plugin's skills and an extension that runs its hooks.
+Once per machine:
 
 ```bash
 pi install git:github.com/DavidSiegl/agent-estate

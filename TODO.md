@@ -36,10 +36,6 @@
   `every 500 files`, which only the moved body says, so a pointer sentence naming checkpoints passes) are unproven, including
   against the no-plugin arm. Closes when `tests/evals --tag behaviour --case behaviour-readme-slim` passes and the case
   scores lower without the plugin, or is changed until it does.
-- **This repo's README fails readme-sync's own scope test.** Its plugin bullet lists every hook with its rule, and
-  Changing a skill describes the eval runner's sandbox; both belong in `docs/`. Closes when the README is slimmed as
-  the skill's Slimming a README says.
-
 - **An eval run's Bash cannot write to its workspace.** Under `claude plugin eval` 2.1.347 on Linux, with Bash
   granted, every write from Bash fails with "Read-only file system" (a plain `mv` as much as `git commit`), though
   the docs say writes are confined to the workspace, not refused there. So no behaviour case can grade a commit, a
