@@ -1,6 +1,6 @@
 ---
 name: readme-sync
-description: Keep a repo's README true as the code changes and short enough for its end users — checking what it says about the files a change touches, fixing what no longer holds, keeping to what a user needs to decide on, install and run the project, and moving everything more detailed into `docs/`. Use when the readme-sync hook refuses a pull request, when a change renames, adds or removes a file, command, option or step the README describes, when asked to check, update, slim, trim or restructure a README or to move detail out of it into docs, and when reconciling a branch before it merges. Covers what belongs in the README, the `docs/` layout the rest goes to, what to check, how to fix it without restating the code, and the hook's escape.
+description: Use when the readme-sync hook refuses a pull request, when a change renames, adds or removes a file, command, option or step the README describes, when asked to check, update, slim or trim a README or move its detail into docs/, and before a branch merges. Keeps the README true and limited to what end users need, with the rest in docs/.
 ---
 
 # Keeping the README true
@@ -60,7 +60,10 @@ covers what survives a crash."
 
 ## Slimming a README
 
-When asked to, or when a README fails the test above in many places:
+Only when asked to. On any other branch, a README that fails the test above in many
+places is reported to the user and recorded in `TODO.md`, not restructured: a docs move
+inside an unrelated pull request buries that pull request's own change. The text the
+branch itself adds still follows the test.
 
 1. **Sort every section and paragraph** into stays, moves (and to which file), or goes
    (no longer true; check it as below).
@@ -89,6 +92,11 @@ It only says where to look; whether the README still holds is your call:
   request again.
 - **All of it still holds** → rerun the same command with `README_SYNC=checked` in front.
   Only after reading the passages: the prefix says you did.
+
+A link counts as naming its target, so a README that points into `docs/` gets this
+refusal for every pull request that edits a linked page. There the check is short: the
+linked section and its anchor still exist, and the pointer's sentence still says what the
+section covers. If both hold, the README needs no change.
 
 It does not see a change the README describes in words without naming a file — a new
 option, a changed default, a dropped step. That part is yours whenever you change
@@ -126,6 +134,6 @@ For each passage that mentions what the change touched:
 Walk the branch's diff once against the whole README, not just the passages the hook
 points at: commands in the setup and usage sections, and every list of contents. Then do
 the same for the `docs/` files on what the change touched: the hook reads only the root
-README, so what moved to `docs/` is yours alone to keep true. Check too that the branch
+README, so a file only a `docs/` page names is yours alone to keep true. Check too that the branch
 added nothing to the README that belongs in `docs/`. Doing it before `gh pr create` saves
-the refusal.
+the refusal where the README needed a change.

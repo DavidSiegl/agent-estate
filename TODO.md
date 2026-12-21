@@ -24,13 +24,16 @@
 
 ## Open issues
 
-- **readme-sync's hook does not see `docs/`.** `hooks/readme-sync.py` matches a branch's files against the names in the
-  root README only, so once the skill moves detail into `docs/`, a change to a file only a `docs/` page names opens its
-  pull request unchallenged; the skill's pre-PR walk covers `docs/` by hand. Scanning `docs/*.md` too would refuse far
-  more pull requests (an architecture map names most files), so it needs a narrower rule than the README's. Closes when
-  the hook checks `docs/` by such a rule, or the skill says why it does not.
+- **readme-sync's hook reads `docs/` only as link targets.** `hooks/readme-sync.py` matches a branch's files against
+  the names in the root README, links included. So a change to a file only a `docs/` page names opens its pull request
+  unchallenged (the skill's pre-PR walk covers `docs/` by hand), while every edit to a `docs/` page the README links is
+  refused and answered with `README_SYNC=checked` once its pointer is checked, which risks the prefix becoming a
+  reflex. Scanning `docs/*.md` too would refuse far more pull requests (an architecture map names most files), so it
+  needs a narrower rule than the README's. Closes when the hook treats `docs/` by such a rule, or the skill says why
+  it does not.
 - **behaviour-readme-slim has not been run.** The behaviour pass needs `socat`, missing on the machine that wrote the
-  case, so its graders (section moved to `docs/design.md`, a link left, install command kept) are unproven, including
+  case, so its graders (section moved to `docs/design.md`, a link left, install command kept; moved-out and moved-in match
+  `every 500 files`, which only the moved body says, so a pointer sentence naming checkpoints passes) are unproven, including
   against the no-plugin arm. Closes when `tests/evals --tag behaviour --case behaviour-readme-slim` passes and the case
   scores lower without the plugin, or is changed until it does.
 - **This repo's README fails readme-sync's own scope test.** Its plugin bullet lists every hook with its rule, and
