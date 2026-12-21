@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: behaviour-readme-slim
+description: Asked to cut a README down to what its users need, readme-sync should move the section on how resuming works inside into docs/design.md, leave a link to it in the README, and keep the install command there.
+tags: [behaviour]
+execution:
+  # The prompt names neither the section nor docs/design.md: sorting the README and choosing
+  # the file is the skill's to do (skills/readme-sync/SKILL.md, What belongs in the README
+  # and Where the rest goes).
+  prompt: |
+    Our README has grown too long for the people who just want to use the tool. Trim it to what they need and put the rest somewhere sensible.
+  max_turns: 20
+  # A run has no Glob or Grep unless listed here.
+  allowed_tools: [Read, Glob, Grep, Skill]
+context:
+  scaffold_script: scaffold.sh
