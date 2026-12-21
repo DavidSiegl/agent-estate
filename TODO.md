@@ -24,6 +24,19 @@
 
 ## Open issues
 
+- **readme-sync's hook does not see `docs/`.** `hooks/readme-sync.py` matches a branch's files against the names in the
+  root README only, so once the skill moves detail into `docs/`, a change to a file only a `docs/` page names opens its
+  pull request unchallenged; the skill's pre-PR walk covers `docs/` by hand. Scanning `docs/*.md` too would refuse far
+  more pull requests (an architecture map names most files), so it needs a narrower rule than the README's. Closes when
+  the hook checks `docs/` by such a rule, or the skill says why it does not.
+- **behaviour-readme-slim has not been run.** The behaviour pass needs `socat`, missing on the machine that wrote the
+  case, so its graders (section moved to `docs/design.md`, a link left, install command kept) are unproven, including
+  against the no-plugin arm. Closes when `tests/evals --tag behaviour --case behaviour-readme-slim` passes and the case
+  scores lower without the plugin, or is changed until it does.
+- **This repo's README fails readme-sync's own scope test.** Its plugin bullet lists every hook with its rule, and
+  Changing a skill describes the eval runner's sandbox; both belong in `docs/`. Closes when the README is slimmed as
+  the skill's Slimming a README says.
+
 - **An eval run's Bash cannot write to its workspace.** Under `claude plugin eval` 2.1.347 on Linux, with Bash
   granted, every write from Bash fails with "Read-only file system" (a plain `mv` as much as `git commit`), though
   the docs say writes are confined to the workspace, not refused there. So no behaviour case can grade a commit, a

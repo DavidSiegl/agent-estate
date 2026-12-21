@@ -1,6 +1,6 @@
 ---
 name: readme-sync
-description: Keep a repo's README true as the code changes — checking what it says about the files a change touches, fixing what no longer holds, and committing that before the branch's pull request opens. Use when the readme-sync hook refuses a pull request, when a change renames, adds or removes a file, command, option or step the README describes, when asked to check or update a README, and when reconciling a branch before it merges. Covers what to check, how to fix it without restating the code, and the hook's escape.
+description: Keep a repo's README true as the code changes and short enough for its end users — checking what it says about the files a change touches, fixing what no longer holds, keeping to what a user needs to decide on, install and run the project, and moving everything more detailed into `docs/`. Use when the readme-sync hook refuses a pull request, when a change renames, adds or removes a file, command, option or step the README describes, when asked to check, update, slim, trim or restructure a README or to move detail out of it into docs, and when reconciling a branch before it merges. Covers what belongs in the README, the `docs/` layout the rest goes to, what to check, how to fix it without restating the code, and the hook's escape.
 ---
 
 # Keeping the README true
@@ -9,6 +9,72 @@ A README is read before the code and trusted more than it deserves: a command th
 no longer works, a path that moved, a list missing its newest entry all cost the next
 reader more than no README would. It drifts one change at a time, so it is checked once
 per pull request, before the change reaches the default branch.
+
+It also grows one change at a time: each pull request adds a paragraph its author found
+important, until the install steps sit below a page of internals. So the same check asks
+whether each passage belongs in the README at all, or in `docs/`.
+
+## What belongs in the README
+
+The README is for someone deciding whether to use the project and then using it. It holds,
+in about this order:
+
+- **What it is and why**: a paragraph, the main idea in a short list or one diagram.
+- **What it needs**: platforms, tools and versions a user must install first.
+- **How to install it.**
+- **How to run it**: the common cases, as commands a user can copy, and the settings a
+  user is expected to set. A full reference of every flag or key moves to `docs/` once it
+  outgrows a short table; the README keeps the common ones and links the rest.
+- **Where to go next**: one line linking the files under `docs/`.
+- **Licence.**
+
+The test for any other passage: would a user who only installs and runs the project miss
+it? If not, it goes to `docs/`. That covers how the project works inside, why it was built
+that way, rare failures and recovering from them, the full option reference, development
+setup, tests and the release process, the roadmap and release notes.
+
+## Where the rest goes: `docs/`
+
+Follow the repo's own `docs/` layout where it has one. Where it has none, use this one,
+creating a file only when there is text to put in it:
+
+- **`docs/architecture.md`**: a map of the code for someone about to change it. It names
+  code by symbol, not by line, so it stays true as lines move.
+- **`docs/design.md`**: how and why behaviours work as they do (resuming, failure
+  handling, remote runs), one `##` section per behaviour, so the README can link
+  `docs/design.md#resuming-a-run`.
+- **`docs/<subsystem>.md`**: a subsystem with enough to say for a file of its own, named
+  after it (`docs/quality-gate.md`).
+- **`docs/development.md`**: building, testing and releasing the project, for its
+  contributors.
+- **`docs/roadmap.md`**, **`docs/adr/NNNN-<slug>.md`** for decision records and
+  **`docs/releases/v<version>.md`** for release notes, where the repo keeps those.
+
+Leave `docs/agents/` alone: the agent-estate template writes it, and `copier update`
+rewrites it.
+
+Each file opens with a sentence saying what it covers and for whom, and links back to the
+README for installing and running. The README points at it where the detail was: one
+sentence and a link to the section, such as "[Resuming a run](docs/design.md#resuming-a-run)
+covers what survives a crash."
+
+## Slimming a README
+
+When asked to, or when a README fails the test above in many places:
+
+1. **Sort every section and paragraph** into stays, moves (and to which file), or goes
+   (no longer true; check it as below).
+2. **Move the text as it is**, so the move can be reviewed as a move. Fix what moving
+   breaks: relative links and image paths (`docs/logo.svg` becomes `logo.svg`, `src/x.py`
+   becomes `../src/x.py`), and every link to an anchor that moved. Grep the repo for
+   `README.md#` and for the moved headings.
+3. **Leave a pointer** in the README where each moved block was, as above, and delete the
+   moved text from it: one home per fact.
+4. **Commit the move on its own**, before any rewording, so the diff of the rewording is
+   readable.
+
+Leave alone what a tool writes into the README: generated sections and badges a workflow
+updates.
 
 ## The hook
 
@@ -44,8 +110,11 @@ For each passage that mentions what the change touched:
 
 ## How to fix it
 
-- **Match the README's existing voice and depth.** One sentence where its neighbours
-  have one sentence; no new section for what fits an existing one.
+- **Match the README's existing voice.** One sentence where its neighbours have one
+  sentence; no new section for what fits an existing one.
+- **Put new detail in `docs/`**, not the README: a change that needs explaining beyond
+  what a user does with it gets its explanation in the matching `docs/` file and, if users
+  need to know it exists, a one-line pointer in the README.
 - **Point, don't restate.** Where the detail lives in a docstring, a script's header or
   a generated doc, the README names that place ("its docstring lists every step")
   rather than copying it, so there is one home to keep true.
@@ -55,5 +124,8 @@ For each passage that mentions what the change touched:
 ## Before opening a pull request
 
 Walk the branch's diff once against the whole README, not just the passages the hook
-points at: commands in the setup and usage sections, and every list of contents. Doing
-it before `gh pr create` saves the refusal.
+points at: commands in the setup and usage sections, and every list of contents. Then do
+the same for the `docs/` files on what the change touched: the hook reads only the root
+README, so what moved to `docs/` is yours alone to keep true. Check too that the branch
+added nothing to the README that belongs in `docs/`. Doing it before `gh pr create` saves
+the refusal.
