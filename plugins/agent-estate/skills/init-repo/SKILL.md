@@ -62,7 +62,7 @@ theirs (a local checkout of this one, say). Refuse outright a relative path, or 
 those are files any merged change can supply, so no answer makes them the user's.
 
 Both copy and update take the newest `vX.Y.Z` tag, not `main`: template work merged since the last tag
-reaches no repo until it is tagged (`docs/development.md`, "Changing the template"). A change you just merged into
+reaches no repo until it is tagged (agent-estate's [Changing the template](https://github.com/DavidSiegl/agent-estate/blob/main/docs/development.md#changing-the-template)). A change you just merged into
 the template and want in a repo now is a tag for the user to push. `--vcs-ref=<sha>` is for a trial on a
 scratch copy only, never committed: the repo's next plain update would refuse to "downgrade" from that
 sha to the newest tag until a later one exists.
@@ -83,10 +83,10 @@ inline markers (or `.rej` files) to resolve before committing.
   already in the repo do not block; only lines a change adds count. With `ci` set, the
   setup's pull request is that check: the rendered README forbids running the gate locally.
 - Commit `.copier-answers.yml` with the rest; it is what `copier update` works from.
-- With `ci` set: the CI side is the user's (`docs/ci.md`, "Jenkins", lists it). Once CI reports on a pull
+- With `ci` set: the CI side is the user's (agent-estate's [Jenkins](https://github.com/DavidSiegl/agent-estate/blob/main/docs/ci.md#jenkins) lists it). Once CI reports on a pull
   request, `init/github-rules.py` sets the `ci-cd` ruleset; it needs Administration: write, which the agents' token
   may lack, in which case give the user the command. Not before: until CI reports, the ruleset blocks every merge.
   On an update of a repo with `automerge` whose ruleset is already set, it needs running again all the same: a
-  ruleset set before the template required strict status checks lacks them, and auto-merge relies on them (`docs/template.md`).
+  ruleset set before the template required strict status checks lacks them, and auto-merge relies on them (agent-estate's [docs/template.md](https://github.com/DavidSiegl/agent-estate/blob/main/docs/template.md)).
 - With `automerge` set, when the change adds `automerge.yml`: tell the user its pull request is theirs to merge.
   GitHub runs the workflow from `main`'s copy, so nothing merges this one, and agents never merge one themselves.
