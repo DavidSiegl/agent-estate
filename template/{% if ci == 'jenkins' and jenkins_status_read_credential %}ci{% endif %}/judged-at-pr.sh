@@ -19,7 +19,7 @@
 # only from that pull request's own build, the one built against main: Jenkins posts pr-head per commit, so a head
 # that is also another pull request's, into another branch, can carry that build's status too. Which build posted a
 # status is read from its target URL, which links the build in the multibranch job's PR-<number> branch job (the
-# job's "main PR-*" filter, the agent-estate README's "Jenkins").
+# job's "main PR-*" filter, agent-estate's docs/ci.md, "Jenkins").
 #
 # Runs in the checkout, with gh logged in through GH_TOKEN; needs PR_STATUS_CREATOR, the App's "<slug>[bot]" login,
 # and GIT_PREVIOUS_SUCCESSFUL_COMMIT, which Jenkins sets. Any failure, such as an unset variable or a GitHub error,

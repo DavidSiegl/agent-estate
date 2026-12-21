@@ -1,0 +1,17 @@
+# Running it in pi
+
+Where the plugin behaves differently in [pi](https://pi.dev) than in Claude Code. Installing it is in the
+[README](../README.md#installing-it-in-pi).
+
+- The skills say what to do in pi where they use a tool only Claude Code has (`AskUserQuestion`, subagents,
+  background tasks); `cross-review` and `lead` start their sessions with `pi -p`.
+- pi has no subagents, so no `chore` agent, and no permission rules, so neither the `gh pr merge` deny rule nor
+  the reviewer's write scope has a counterpart there.
+- The extension writes the context handover's token count itself; no status line is needed. `/new` is pi's
+  `/clear`.
+- The extension replaces pi's `bash` tool with the same tool plus the variables the SessionStart hooks export
+  (the review gate's `core.hooksPath`), so they reach the agent's commands and not your own `!` ones. Another
+  extension that replaces `bash` too would cancel one of the two.
+- Skills are not namespaced: `/skill:cross-review`. The mattpocock skills the README's
+  [Companion plugins](../README.md#companion-plugins) table names install the same
+  way from `git:github.com/mattpocock/skills`.
