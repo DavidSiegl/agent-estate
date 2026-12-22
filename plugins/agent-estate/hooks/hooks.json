@@ -29,7 +29,8 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/context-handover.sh\" nudge", "timeout": 5 }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/context-handover.sh\" nudge", "timeout": 5 },
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/context-handover.sh\" retitle", "timeout": 5 }
         ]
       }
     ],
