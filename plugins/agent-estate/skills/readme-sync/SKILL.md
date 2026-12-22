@@ -60,25 +60,35 @@ covers what survives a crash."
 
 ## Slimming a README
 
-Do it without being asked, whenever this skill runs and a whole section of the README, or
-several passages across it, fail the test above. A lone paragraph that fails is simply moved
-with the change at hand. Tell the user what moved where; do not ask first.
+In a repo of the user's or their team's, do it without being asked, whenever this skill runs
+and a whole section of the README, or several passages across it, fail the test above. A lone
+paragraph that fails is simply moved with the change at hand. Tell the user what moved where;
+do not ask first.
 
-A docs move inside an unrelated pull request buries that pull request's own change, so where
-it lands depends on what you were doing:
+Do not slim unasked, but say in a line that the README has outgrown the test, when:
 
-- **The README is the task** (asked to check, update or slim it): with that work.
+- the repo is someone else's that the user only contributes to (a fork's upstream, a
+  third-party project);
+- a pull request or branch already slims the README, or one was closed unmerged
+  (`gh pr list --state all --search README`), or `TODO.md` says the README stays as it is.
+  When the user turns a slimming down, record that there;
+- you are a subagent or a dispatched implementer. Say it to the session that started you.
+
+Where the slimming lands depends on what you were doing, since a docs move inside an unrelated
+pull request buries that pull request's own change:
+
+- **The README is the task**, a ticket's included (asked to check, update or slim it): with
+  that work.
 - **The branch is about something else**: finish that branch's own README check first, then
-  slim on a branch of its own, cut from the default branch in a separate worktree, with its
-  own pull request (straight on the default branch where the repo works that way). Skip it
-  when an open pull request or branch already slims the README.
+  slim in a separate worktree, on a branch of its own with its own pull request (straight on
+  the default branch where the repo works that way). Cut it from the default branch, or, when
+  the branch at hand changes the README, from that branch, with the pull request based on it:
+  cut from the default branch, it would move the text that branch has just corrected.
 - **The README has uncommitted edits that are not yours**: slim in a separate worktree from
   the committed text, leave those edits alone, and tell the user which `docs/` file each
   now belongs in.
-- **You are a subagent or a dispatched implementer**: do not slim; report it to the session
-  that started you.
 
-Record it in `TODO.md` only when it cannot be done now, with the reason.
+Record it in `TODO.md` only when it is due and cannot be done now, with the reason.
 
 1. **Sort every section and paragraph** into stays, moves (and to which file), or goes
    (no longer true; check it as below).
