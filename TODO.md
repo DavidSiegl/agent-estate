@@ -35,6 +35,11 @@
   Changing a skill describes the eval runner's sandbox; both belong in `docs/`. Closes when the README is slimmed as
   the skill's Slimming a README says.
 
+- **A handover in pi drops the session's name.** In Claude Code `hooks/context-handover.sh` carries the title across
+  `/clear` (`note_title`, `retitle`), reading the old one from Claude Code's own process record. pi has no such record,
+  and `pi/claude-hooks.ts` drops a hook's `sessionTitle`, so a name the user gave a pi session is gone after `/new`.
+  Closes when `restore` learns the old name in pi and `pi/index.ts` passes a `sessionTitle` to `pi.setSessionName`.
+
 - **An eval run's Bash cannot write to its workspace.** Under `claude plugin eval` 2.1.347 on Linux, with Bash
   granted, every write from Bash fails with "Read-only file system" (a plain `mv` as much as `git commit`), though
   the docs say writes are confined to the workspace, not refused there. So no behaviour case can grade a commit, a

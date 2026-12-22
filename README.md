@@ -225,7 +225,7 @@ What differs from Claude Code:
 - pi has no subagents, so no `chore` agent, and no permission rules, so neither the `gh pr merge` deny rule nor
   the reviewer's write scope has a counterpart there.
 - The extension writes the context handover's token count itself; no status line is needed. `/new` is pi's
-  `/clear`.
+  `/clear`, and a handover does not carry the session's name across it, as it does in Claude Code.
 - The extension replaces pi's `bash` tool with the same tool plus the variables the SessionStart hooks export
   (the review gate's `core.hooksPath`), so they reach the agent's commands and not your own `!` ones. Another
   extension that replaces `bash` too would cancel one of the two.

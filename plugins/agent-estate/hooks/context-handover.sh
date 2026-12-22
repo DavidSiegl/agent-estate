@@ -8,7 +8,11 @@
 #                                `handover` skill, which says what follows.
 #   context-handover.sh restore  SessionStart(clear|compact) hook. Injects the
 #                                pending handover, then moves it aside so it is
-#                                loaded once.
+#                                loaded once. After a /clear it also notes the
+#                                title the session had, for `retitle`.
+#   context-handover.sh retitle  UserPromptSubmit hook. Gives the session the
+#                                title `restore` noted for it, once, unless it
+#                                already has one the user set.
 #   context-handover.sh path     Prints where the handover for this Claude
 #                                process belongs. For the skill, from Bash.
 #   context-handover.sh runtime  Prints the directory the token file belongs in
@@ -51,7 +55,14 @@
 # the agent-estate extension (pi/index.ts) sets it, and writes the token file the
 # status line writes in Claude Code.
 #
-# nudge and restore fail open: any unexpected state exits 0 with no output.
+# /clear keeps a title the user set but drops a generated one, and the next
+# prompt, "Continue from the handover ...", would generate a useless one. The
+# title goes back on that prompt because Claude Code ignores a SessionStart
+# hook's sessionTitle after /clear (seen in 2.1.355). It is then a title the user
+# set, as far as Claude Code knows, so later /clears keep it. pi has no generated
+# titles, and its session names are not carried over (TODO.md).
+#
+# nudge, restore and retitle fail open: any unexpected state exits 0 with no output.
 set -uo pipefail
 
 soft=${CLAUDE_HANDOVER_SOFT_TOKENS:-200000}
@@ -141,11 +152,52 @@ nudge() {
     fi
 }
 
+# title_note sid prints the file holding the title session sid is to be given,
+# or fails when there is no runtime directory.
+title_note() {
+    local runtime
+    runtime=$(runtime_dir 2>/dev/null) || return 1
+    printf '%s/claude-handover-title-%s\n' "$runtime" "$1"
+}
+
+# note_title payload: after a /clear, notes the title of the context just
+# cleared for the session that payload, restore's hook input, starts.
+note_title() {
+    local source sid title note
+    IFS=$'\037' read -r source sid <<<"$(
+        jq -r '[.source // "", .session_id // ""] | join("\u001f")' <<<"$1" 2>/dev/null
+    )"
+    [ "$source" = clear ] && [ -n "$sid" ] || return 0
+    # Claude Code's own record of the process, undocumented; it still holds the
+    # old title here, since the new session has none until its first prompt.
+    title=$(jq -r '.name // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/$CLAUDE_PID.json" 2>/dev/null) || return 0
+    [ -n "$title" ] || return 0
+    note=$(title_note "$sid") || return 0
+    printf '%s\n' "$title" >"$note"
+}
+
+retitle() {
+    local payload sid named note title
+    payload=$(cat) || return 0
+    # session_title is there only when the title is not a generated one.
+    IFS=$'\037' read -r sid named <<<"$(
+        jq -r '[.session_id // "", .session_title // ""] | join("\u001f")' <<<"$payload" 2>/dev/null
+    )"
+    [ -n "$sid" ] || return 0
+    note=$(title_note "$sid") || return 0
+    title=$(cat "$note" 2>/dev/null) || return 0
+    rm -f "$note"
+    [ -n "$title" ] && [ -z "$named" ] || return 0
+    jq -n --arg title "$title" \
+        '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", sessionTitle: $title}}'
+}
+
 restore() {
-    local file used
-    cat >/dev/null
+    local payload file used
+    payload=$(cat)
     file=$(handover_path) || return 0
     [ -s "$file" ] || return 0
+    note_title "$payload"
     # Keep the last one consumed, in case the next session needs it again.
     used="${file%.md}.used.md"
     mv -f "$file" "$used" || return 0
@@ -213,6 +265,7 @@ clear_job() {
 case "${1:-}" in
     nudge)   nudge ;;
     restore) restore ;;
+    retitle) retitle ;;
     path)
         handover_path || { echo "context-handover: CLAUDE_PID unset; not inside Claude Code or pi with agent-estate" >&2; exit 1; }
         mkdir -p "$store" || exit 1
@@ -220,6 +273,6 @@ case "${1:-}" in
     runtime)   runtime_dir || exit 1 ;;
     clear)     clear_schedule || exit 1 ;;
     clear-job) clear_job "$2" "$3" "$4" ;;
-    *) echo "usage: context-handover.sh nudge|restore|path|runtime|clear" >&2; exit 1 ;;
+    *) echo "usage: context-handover.sh nudge|restore|retitle|path|runtime|clear" >&2; exit 1 ;;
 esac
 exit 0

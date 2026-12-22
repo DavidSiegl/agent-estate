@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tests for context-handover.sh's nudge and where it keeps its runtime files:
+# Tests for context-handover.sh's nudge, where it keeps its runtime files, and the
+# session title carried across a /clear:
 # run `bash context-handover_test.sh`; exits non-zero on a failure. Each case
-# runs nudge with XDG_RUNTIME_DIR and TMPDIR pointing into a scratch directory,
+# runs the hook with XDG_RUNTIME_DIR and TMPDIR pointing into a scratch directory,
 # and a session id of its own.
 set -u
 HOOK=$(cd "$(dirname "$0")" && pwd)/context-handover.sh
@@ -86,5 +87,48 @@ want "runtime: XDG_RUNTIME_DIR" test "$(XDG_RUNTIME_DIR=$T/xdg bash "$HOOK" runt
 want "runtime: private dir" test "$(unset XDG_RUNTIME_DIR; TMPDIR=$T/tmp/ bash "$HOOK" runtime)" = "$priv"
 err=$(unset XDG_RUNTIME_DIR; TMPDIR=$T/tmp2 bash "$HOOK" runtime 2>&1 >/dev/null)
 want "runtime: symlinked private dir refused, saying why" grep -q 'is a symlink' <<<"$err"
+
+# The title of a cleared session comes back on the next prompt.
+export XDG_RUNTIME_DIR=$T/xdg XDG_STATE_HOME=$T/state CLAUDE_CONFIG_DIR=$T/claude
+mkdir -p "$T/state/claude-handover" "$T/claude/sessions"
+
+# restore_in source sid: runs restore for a session of process 77, whose record
+# holds the title $title, with a handover pending; prints its output.
+restore_in() {
+    echo "the handover" >"$T/state/claude-handover/77.md"
+    jq -n --arg t "$title" '{name: $t}' >"$T/claude/sessions/77.json"
+    printf '{"hook_event_name":"SessionStart","source":"%s","session_id":"%s"}' "$1" "$2" \
+        | CLAUDE_PID=77 bash "$HOOK" restore
+}
+
+# retitle_in sid [name]: runs retitle for session sid, which the user named name;
+# prints the title it sets.
+retitle_in() {
+    jq -n --arg s "$1" --arg n "${2:-}" \
+        '{hook_event_name: "UserPromptSubmit", session_id: $s} + if $n == "" then {} else {session_title: $n} end' \
+        | CLAUDE_PID=77 bash "$HOOK" retitle | jq -r '.hookSpecificOutput.sessionTitle'
+}
+
+title='Fix "quotes" & ümlauts'
+n=$((n + 1)); sid=$run-$n
+out=$(restore_in clear "$sid")
+want "title: restore still injects the handover" grep -q 'the handover' <<<"$out"
+want "title: another session gets none" test -z "$(retitle_in "$sid-other")"
+want "title: set on the next prompt" test "$(retitle_in "$sid")" = "$title"
+want "title: set once" test -z "$(retitle_in "$sid")"
+
+n=$((n + 1)); sid=$run-$n
+restore_in clear "$sid" >/dev/null
+want "title: one the user set stands" test -z "$(retitle_in "$sid" mine)"
+
+n=$((n + 1)); sid=$run-$n
+restore_in compact "$sid" >/dev/null
+want "title: a compaction notes none" test -z "$(retitle_in "$sid")"
+
+n=$((n + 1)); sid=$run-$n
+echo "the handover" >"$T/state/claude-handover/78.md"
+out=$(printf '{"source":"clear","session_id":"%s"}' "$sid" | CLAUDE_PID=78 bash "$HOOK" restore)
+want "title: no process record, handover still injected" grep -q 'the handover' <<<"$out"
+want "title: no process record, none set" test -z "$(retitle_in "$sid")"
 
 [ "$fail" = 0 ] || exit 1
