@@ -69,26 +69,30 @@ Do not slim unasked, but say in a line that the README has outgrown the test, wh
 
 - the repo is someone else's that the user only contributes to (a fork's upstream, a
   third-party project);
-- a pull request or branch already slims the README, or one was closed unmerged
-  (`gh pr list --state all --search README`), or `TODO.md` says the README stays as it is.
-  When the user turns a slimming down, record that there;
-- you are a subagent or a dispatched implementer. Say it to the session that started you.
+- an open pull request or an unmerged branch already slims the README;
+- the user has turned a slimming down: the repo's `CLAUDE.md` or `AGENTS.md` says the README
+  stays as it is, or they closed such a pull request because they did not want it. When they
+  turn one down, offer to add that line;
+- you are a subagent or a dispatched implementer whose task is not to slim it. Say it to the
+  session that started you.
 
 Where the slimming lands depends on what you were doing, since a docs move inside an unrelated
 pull request buries that pull request's own change:
 
 - **The README is the task**, a ticket's included (asked to check, update or slim it): with
   that work.
-- **The branch is about something else**: finish that branch's own README check first, then
-  slim in a separate worktree, on a branch of its own with its own pull request (straight on
-  the default branch where the repo works that way). Cut it from the default branch, or, when
-  the branch at hand changes the README, from that branch, with the pull request based on it:
-  cut from the default branch, it would move the text that branch has just corrected.
+- **The branch is about something else and leaves the README alone**: finish that branch's own
+  README check first, then slim in a separate worktree, on a branch of its own cut from the
+  default branch, with its own pull request (straight on the default branch where the repo
+  works that way).
+- **The branch is about something else and changes the README**: slim the same way once that
+  branch has merged, since before that the move would carry the text it has just corrected.
+  When it will not merge in this session, record the slimming in `TODO.md`.
 - **The README has uncommitted edits that are not yours**: slim in a separate worktree from
   the committed text, leave those edits alone, and tell the user which `docs/` file each
   now belongs in.
 
-Record it in `TODO.md` only when it is due and cannot be done now, with the reason.
+Otherwise record it in `TODO.md` only when it is due and cannot be done now, with the reason.
 
 1. **Sort every section and paragraph** into stays, moves (and to which file), or goes
    (no longer true; check it as below).
