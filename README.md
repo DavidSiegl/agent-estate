@@ -206,6 +206,9 @@ A plugin's own settings may set only `agent` and `subagentStatusLine`, so two th
   `${TMPDIR:-/tmp}/claude-runtime-<uid>` (`hooks/context-handover.sh`'s header has the details);
   dotfiles' `statusline-command.sh` does. Without it the handover reminder never fires.
 
+A handover keeps the session's title across `/clear`. From then on the title stays, also when you `/clear` to start
+something unrelated; `/rename` changes it.
+
 Plugin skills are namespaced, as in `agent-estate:cross-review`.
 
 ## Installing it in pi

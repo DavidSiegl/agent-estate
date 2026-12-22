@@ -59,8 +59,10 @@
 # prompt, "Continue from the handover ...", would generate a useless one. The
 # title goes back on that prompt because Claude Code ignores a SessionStart
 # hook's sessionTitle after /clear (seen in 2.1.355). It is then a title the user
-# set, as far as Claude Code knows, so later /clears keep it. pi has no generated
-# titles, and its session names are not carried over (TODO.md).
+# set, as far as Claude Code knows, so later /clears keep it, also one to
+# unrelated work with no handover pending: no hook can make it a generated title
+# again, only the user can /rename it. pi has no generated titles, and its
+# session names are not carried over (TODO.md).
 #
 # nudge, restore and retitle fail open: any unexpected state exits 0 with no output.
 set -uo pipefail
@@ -169,8 +171,9 @@ note_title() {
     )"
     [ "$source" = clear ] && [ -n "$sid" ] || return 0
     # Claude Code's own record of the process, undocumented; it still holds the
-    # old title here, since the new session has none until its first prompt.
-    title=$(jq -r '.name // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/$CLAUDE_PID.json" 2>/dev/null) || return 0
+    # old title here, since the new session has none until its first prompt. A
+    # derived name is a placeholder made from the directory, not a title.
+    title=$(jq -r 'select(.nameSource != "derived") | .name // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/$CLAUDE_PID.json" 2>/dev/null) || return 0
     [ -n "$title" ] || return 0
     note=$(title_note "$sid") || return 0
     printf '%s\n' "$title" >"$note"

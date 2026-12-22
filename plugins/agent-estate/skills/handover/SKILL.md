@@ -11,7 +11,9 @@ the completion notices of background tasks still running (see **Running**).
 The handover is the bridge: everything the work needs that the repo and git do
 not already hold. `${CLAUDE_PLUGIN_ROOT}/hooks/context-handover.sh` (its header has the
 mechanics) injects it into the session after `/clear`, once, and in Claude Code
-gives the session its old title back with the next prompt. In pi the
+gives the session its old title back with the next prompt. That title then stays
+through every later `/clear`, also one to unrelated work, until the user runs
+`/rename`. In pi the
 package's extension runs the same hooks, and pi's `/new` stands for `/clear`
 throughout.
 

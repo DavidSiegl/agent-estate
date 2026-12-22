@@ -92,11 +92,12 @@ want "runtime: symlinked private dir refused, saying why" grep -q 'is a symlink'
 export XDG_RUNTIME_DIR=$T/xdg XDG_STATE_HOME=$T/state CLAUDE_CONFIG_DIR=$T/claude
 mkdir -p "$T/state/claude-handover" "$T/claude/sessions"
 
-# restore_in source sid: runs restore for a session of process 77, whose record
-# holds the title $title, with a handover pending; prints its output.
+# restore_in source sid [origin]: runs restore for a session of process 77, whose
+# record holds the title $title from origin (default auto, a generated one), with
+# a handover pending; prints its output.
 restore_in() {
     echo "the handover" >"$T/state/claude-handover/77.md"
-    jq -n --arg t "$title" '{name: $t}' >"$T/claude/sessions/77.json"
+    jq -n --arg t "$title" --arg o "${3:-auto}" '{name: $t, nameSource: $o}' >"$T/claude/sessions/77.json"
     printf '{"hook_event_name":"SessionStart","source":"%s","session_id":"%s"}' "$1" "$2" \
         | CLAUDE_PID=77 bash "$HOOK" restore
 }
@@ -120,6 +121,10 @@ want "title: set once" test -z "$(retitle_in "$sid")"
 n=$((n + 1)); sid=$run-$n
 restore_in clear "$sid" >/dev/null
 want "title: one the user set stands" test -z "$(retitle_in "$sid" mine)"
+
+n=$((n + 1)); sid=$run-$n
+restore_in clear "$sid" derived >/dev/null
+want "title: a placeholder name is not carried" test -z "$(retitle_in "$sid")"
 
 n=$((n + 1)); sid=$run-$n
 restore_in compact "$sid" >/dev/null
