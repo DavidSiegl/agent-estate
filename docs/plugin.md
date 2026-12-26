@@ -7,10 +7,10 @@ they start at the repo root.
 ## Skills
 
 The skills every coding session uses: cross-review with its security audit, security-audit for a whole repo,
-project-review for what to build next, lead and drain-tickets, the `.scratch/` tracker and ticket-sync, spec- and
-ticket-generic, todo-ledger and todo-tickets, readme-sync, unslop, trunk-based, make-pr-easy-to-review, explain, how,
-why, fix-ci, automate-me, deep-modules, design-it-twice, external-edits, handover and more. The `init-repo` skill runs
-the template.
+project-review for what to build next, lead with lead-status and drain-tickets, the `.scratch/` tracker and
+ticket-sync, spec- and ticket-generic, todo-ledger and todo-tickets, readme-sync, unslop, trunk-based,
+make-pr-easy-to-review, explain, how, why, fix-ci, automate-me, deep-modules, design-it-twice, external-edits,
+handover and more. The `init-repo` skill runs the template.
 
 ## Agent
 

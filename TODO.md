@@ -31,11 +31,12 @@
   reflex. Scanning `docs/*.md` too would refuse far more pull requests (an architecture map names most files), so it
   needs a narrower rule than the README's. Closes when the hook treats `docs/` by such a rule, or the skill says why
   it does not.
-- **behaviour-readme-slim has not been run.** The behaviour pass needs `socat`, missing on the machine that wrote the
-  case, so its graders (section moved to `docs/design.md`, a link left, install command kept; moved-out and moved-in match
-  `every 500 files`, which only the moved body says, so a pointer sentence naming checkpoints passes) are unproven, including
-  against the no-plugin arm. Closes when `tests/evals --tag behaviour --case behaviour-readme-slim` passes and the case
-  scores lower without the plugin, or is changed until it does.
+
+- **A handover in pi drops the session's name.** In Claude Code `hooks/context-handover.sh` carries the title across
+  `/clear` (`note_title`, `retitle`), reading the old one from Claude Code's own process record. pi has no such record,
+  and `pi/claude-hooks.ts` drops a hook's `sessionTitle`, so a name the user gave a pi session is gone after `/new`.
+  Closes when `restore` learns the old name in pi and `pi/index.ts` passes a `sessionTitle` to `pi.setSessionName`.
+
 - **An eval run's Bash cannot write to its workspace.** Under `claude plugin eval` 2.1.347 on Linux, with Bash
   granted, every write from Bash fails with "Read-only file system" (a plain `mv` as much as `git commit`), though
   the docs say writes are confined to the workspace, not refused there. So no behaviour case can grade a commit, a

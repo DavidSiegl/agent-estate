@@ -1,6 +1,6 @@
 ---
 name: readme-sync
-description: Use when the readme-sync hook refuses a pull request, when a change renames, adds or removes a file, command, option or step the README describes, when asked to check, update, slim or trim a README or move its detail into docs/, and before a branch merges. Keeps the README true and limited to what end users need, with the rest in docs/.
+description: Use when the readme-sync hook refuses a pull request, when a change renames, adds or removes a file, command, option or step the README describes, when asked to check, update, slim or trim a README or move its detail into docs/, and before a branch merges. Keeps the README true and, unasked, limited to what end users need, moving the rest into docs/.
 ---
 
 # Keeping the README true
@@ -60,17 +60,46 @@ covers what survives a crash."
 
 ## Slimming a README
 
-Only when asked to. On any other branch, a README that fails the test above in many
-places is reported to the user and recorded in `TODO.md`, not restructured: a docs move
-inside an unrelated pull request buries that pull request's own change. The text the
-branch itself adds still follows the test.
+In a repo of the user's or their team's, do it without being asked, whenever this skill runs
+and a whole section of the README, or several passages across it, fail the test above. A lone
+paragraph that fails is simply moved with the change at hand. Tell the user what moved where;
+do not ask first.
+
+Do not slim unasked, but say in a line that the README has outgrown the test, when:
+
+- the repo is someone else's that the user only contributes to (a fork's upstream, a
+  third-party project);
+- an open pull request or an unmerged branch already slims the README;
+- the user has turned a slimming down: the repo's `CLAUDE.md` or `AGENTS.md` says the README
+  stays as it is, or they closed such a pull request because they did not want it. When they
+  turn one down, offer to add that line;
+- you are a subagent or a dispatched implementer whose task is not to slim it. Say it to the
+  session that started you.
+
+Where the slimming lands depends on what you were doing, since a docs move inside an unrelated
+pull request buries that pull request's own change:
+
+- **The README is the task**, a ticket's included (asked to check, update or slim it): with
+  that work.
+- **The branch is about something else and leaves the README alone**: finish that branch's own
+  README check first, then slim in a separate worktree, on a branch of its own cut from the
+  default branch, with its own pull request (straight on the default branch where the repo
+  works that way).
+- **The branch is about something else and changes the README**: slim the same way once that
+  branch has merged, since before that the move would carry the text it has just corrected.
+  When it will not merge in this session, record the slimming in `TODO.md`.
+- **The README has uncommitted edits that are not yours**: slim in a separate worktree from
+  the committed text, leave those edits alone, and tell the user which `docs/` file each
+  now belongs in.
+
+Otherwise record it in `TODO.md` only when it is due and cannot be done now, with the reason.
 
 1. **Sort every section and paragraph** into stays, moves (and to which file), or goes
    (no longer true; check it as below).
 2. **Move the text as it is**, so the move can be reviewed as a move. Fix what moving
    breaks: relative links and image paths (`docs/logo.svg` becomes `logo.svg`, `src/x.py`
-   becomes `../src/x.py`), and every link to an anchor that moved. Grep the repo for
-   `README.md#` and for the moved headings.
+   becomes `../src/x.py`), and every link to an anchor that moved. Grep the repo, code
+   comments and help texts included, for `README` and for the moved headings.
 3. **Leave a pointer** in the README where each moved block was, as above, and delete the
    moved text from it: one home per fact.
 4. **Commit the move on its own**, before any rewording, so the diff of the rewording is
