@@ -189,8 +189,14 @@
   pull request stuck, once GitHub's response to concurrent update-branch calls has been seen; and the merge arm
   deletes the branch, or warns, when `settled` finds the pull request merged after its own `gh pr merge` failed.
 
-- **`apply.py` writes a second `.gitignore` header when a gate gains an output.** Review 27, F5: "An existing
-  own-gate repo already has `# What scripts/gate writes` above `quality.md`. On update, only `test-results*.xml` is
-  missing, so it is appended under a second copy of the same header." `ensure_lines` (`init/apply.py:96-105`) always
-  writes its comment above the lines it adds. Closes when it appends missing lines under an existing copy of its
-  comment, and `tests/apply_test.py` covers an update that adds one line.
+- **`apply.py` writes a second `.gitignore` header when a gate gains an output.** Review 27, F5: "An existing own-gate
+  repo already has `# What scripts/gate writes` above `quality.md`. On update, only `test-results*.xml` is missing, so
+  it is appended under a second copy of the same header." `ensure_lines` in `init/apply.py` always writes its comment,
+  now `# What scripts/gate may write`, above the lines it adds. Closes when it appends missing lines under an existing
+  copy of its comment, and `tests/apply_test.py` covers an update that adds one line.
+
+- **A linked worktree in which `apply.py` ran is never cleaned up automatically.** Review 42, round 2: "`.keep` is an
+  ignored file, so `unsaved_work` (`plugins/agent-estate/hooks/trunk-cleanup.py`) counts it as work. After apply.py runs
+  in a linked worktree, `git status --porcelain --ignored --untracked-files=all` there prints `!!
+  .scratch/reviews/.keep`, so automatic cleanup keeps that worktree and its branch once merged." Nothing is lost; the
+  worktree is removed by hand. Closes when `unsaved_work` passes over `.scratch/reviews/.keep`, with a test.

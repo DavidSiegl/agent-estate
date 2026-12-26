@@ -13,7 +13,13 @@ The files Copier rendered (`docs/agents/*`, `scripts/gate`, `Jenkinsfile`) are t
 the repo-owned ones, which Copier writes once and never again: the starter `scripts/gate` of `gate: own`, and the
 `Jenkinsfile` of `jenkinsfile: own` ([Jenkins](ci.md#jenkins)). `apply.py` reruns and is idempotent. `CLAUDE.md` only
 gains an `@docs/agents/README.md` import line, and `AGENTS.md`, for tools other than Claude Code, a line telling them to
-read that file, so neither's own text is ever rewritten. An `AGENTS.md` that is a symlink to `CLAUDE.md` is left alone.
+read `CLAUDE.md` and what it imports, so neither's own text is ever rewritten. An `AGENTS.md` that is a symlink, or that
+`CLAUDE.md` is a symlink to, is left alone.
+
+A repo with the `python` gate whose `.copier-answers.yml` has a `_commit` of `v0.4.0`, an earlier version or a commit
+after it (`v0.4.0-<n>-g<sha>`) needs its next update made by an older Copier, `uvx copier@9.18.0 update --trust`. Copier
+runs the old version's `apply.py` too, in a scratch render, and since Copier 9.19.2 that one takes the render for the
+repo and stops at "no pyproject.toml at the repo root". Later updates take any Copier.
 
 A repo with auto-merge whose `ci-cd` ruleset was set before it required strict status checks needs
 `init/github-rules.py` run again ([CI and auto-merge](ci.md)): auto-merge relies on GitHub refusing to merge a pull
