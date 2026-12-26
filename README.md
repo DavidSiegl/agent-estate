@@ -225,6 +225,7 @@ What differs from Claude Code:
 
 - The skills say what to do in pi where they use a tool only Claude Code has (`AskUserQuestion`, subagents,
   background tasks); `cross-review` and `lead` start their sessions with `pi -p`.
+- `lead-status` covers a lead's runs under Claude Code only: pi's logs carry no times to estimate from.
 - pi has no subagents, so no `chore` agent, and no permission rules, so neither the `gh pr merge` deny rule nor
   the reviewer's write scope has a counterpart there.
 - The extension writes the context handover's token count itself; no status line is needed. `/new` is pi's

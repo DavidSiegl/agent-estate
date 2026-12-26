@@ -11,6 +11,10 @@ The user asked where things stand. Answer now, in this reply, from what is on
 disk; waiting for a run to exit first would defeat the question. It is a
 reading only: tickets, records, the board and the runs stay as they are.
 
+It covers runs under Claude Code only. In pi, or for a lead that dispatches with
+`pi -p`, say that it is not supported and stop: those runs would read as
+stopped.
+
 ## 1. Collect
 
 ```bash

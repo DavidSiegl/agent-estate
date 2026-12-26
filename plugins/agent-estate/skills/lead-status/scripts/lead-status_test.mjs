@@ -79,7 +79,7 @@ function lineFor(files, processes = [], { head = SHA, touched } = {}) {
   return report.split("\n").find((line) => line.startsWith("new/01-t:"));
 }
 const IMPLEMENTER = "claude -p /lead implement x --session-id sid-new-01 --verbose";
-const REVIEWER = "timeout -k 2m 45m claude -p /cross-review ROOT/.scratch/reviews/09-new.md --verbose";
+const REVIEWER = "claude -p /cross-review ROOT/.scratch/reviews/09-new.md --verbose";
 const AUDITOR = "claude -p /cross-review audit ROOT/.scratch/reviews/09-new.md --verbose";
 const LOG = "new/logs/new-01.jsonl";
 const RECORD = "reviews/09-new.md";
@@ -111,26 +111,18 @@ test("a build over two launches is one build in the history", () => {
   assert.match(lineFor({ ...twice, [LOG]: launch("new-01", 15) }, [[15, IMPLEMENTER]]), /~35m \(35m–50m\)/);
 });
 
-test("a run without timestamps in its log, as pi's, still has its age", () => {
-  const files = { [LOG]: '{"type":"session"}\n' };
-  assert.match(lineFor(files, [[120, `pi ${IMPLEMENTER}`]]), /implementing for 2h00m, overdue/);
+test("a reviewer that died before its first event leaves its round unread", () => {
+  const files = { ...ROUND_1, "reviews/logs/09-new-r2.jsonl": "", [RECORD]: record("findings", { rounds: 2 }) };
+  assert.match(lineFor(files), /waiting for its reviewer; .*~10m/);
 });
 
-test("under pi, whose review logs have no timestamps, the rounds still count", () => {
-  const log = "reviews/logs/09-new-r1.jsonl"; // last written a day before NOW, as every file is
-  const files = { [LOG]: '{"type":"session"}\n', [log]: '{"type":"session"}\n' };
-  assert.match(lineFor({ ...files, [RECORD]: record("findings") }), /findings to adjudicate; .*~30m/);
-  assert.match(lineFor({ ...files, [RECORD]: record("findings", { rounds: 2 }) }), /waiting for its reviewer/);
-  const running = (command) => lineFor({ ...files, [RECORD]: record("findings") }, [[5, `pi ${command}`]]);
-  assert.match(running(IMPLEMENTER), /fixing for 5m; .*~25m/);
-  assert.match(running(REVIEWER), /in review 2 for 5m/);
-  const refused = { ...files, "new/issues/01-t.md": ticket("new-01", { accepted: "no — see Comments" }) };
-  assert.match(lineFor({ ...refused, [RECORD]: record("pass") }, [], { touched: 80 }), /failed acceptance/);
-  assert.match(lineFor({ ...refused, [RECORD]: record("pass") }, [], { touched: 2000 }), /waiting for acceptance$/);
+test("a stopped build is given the resume it needs, however long it ran", () => {
+  assert.match(lineFor({ [LOG]: launch("new-01", 60, 45) }), /stopped before opening its review record; .*~30m/);
 });
 
-test("a build that stopped needs the rest of a build", () => {
-  assert.match(lineFor({ [LOG]: launch("new-01", 60, 30) }), /stopped before opening its review record; .*~20m/);
+test("findings from a review without a log still need a fix", () => {
+  const files = { [LOG]: launch("new-01", 60, 40), [RECORD]: record("findings") };
+  assert.match(lineFor(files), /findings to adjudicate; .*~30m/);
 });
 
 test("a running reviewer or auditor is found by its record", () => {
@@ -150,8 +142,8 @@ test("of two records naming the branch, the later one counts", () => {
   assert.match(lineFor(files, [[4, REVIEWER]]), /in review 1 for 4m/);
 });
 
-test("a shell quoting a launch line is not a run", () => {
-  const shells = [[4, `/bin/bash -c ${REVIEWER}`], [4, `/bin/bash -c ${IMPLEMENTER}`]];
+test("a shell or a timeout with the launch line is not the run", () => {
+  const shells = [[4, `/bin/bash -c ${REVIEWER}`], [4, `timeout 120m ${IMPLEMENTER}`]];
   assert.match(lineFor({ [RECORD]: record("pass") }, shells), /review passed, waiting for acceptance$/);
 });
 
