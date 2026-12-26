@@ -194,7 +194,15 @@ export function leadStatus(main, { processes, now, headOf }) {
     return found.length > 0 ? Math.max(...found) : null;
   };
 
-  const reviewLogs = filesIn(join(reviewDir, "logs"), /\.jsonl$/).map((path) => ({ path, launches: launches(path) }));
+  const finished = (all) => all.filter((launch) => launch.end !== null);
+  // `readAt` is when the round's review ended, null while it has not.
+  const reviewLogs = filesIn(join(reviewDir, "logs"), /\.jsonl$/).map((path) => {
+    const found = launches(path);
+    // pi's logs have no timestamps: when one was last written is all there is to know.
+    const readAt = found.length > 0 ? (finished(found).at(-1)?.end ?? null) : statSync(path).mtimeMs;
+    const [, name, round] = basename(path).match(/^(.+)-r(\d+)/) ?? [];
+    return { launches: found, record: name, round: Number(round), readAt };
+  });
   const ownLogs = scratchFiles(scratch, "logs", /\.jsonl$/);
   const work = dispatchedTickets(scratch).map((ticket) => {
     const log = ownLogs.find((path) => basename(path) === `${ticket.branch}.jsonl`);
@@ -215,7 +223,6 @@ export function leadStatus(main, { processes, now, headOf }) {
     };
   });
 
-  const finished = (all) => all.filter((launch) => launch.end !== null);
   const took = ({ start, end }) => end - start;
   const total = (all) => finished(all).reduce((sum, launch) => sum + took(launch), 0);
   const runs = work.flatMap(({ ticket: { integration }, building, fixing, reviews }) => {
@@ -238,6 +245,10 @@ export function leadStatus(main, { processes, now, headOf }) {
     const past = history(runs, rounds, ticket.integration);
     // A batch integrated twice can leave two records naming its branch; the later one is at work.
     const record = records.findLast(({ text }) => field(text, "Branch") === ticket.branch);
+    const ofRecord = (log) => record && log.record === basename(record.path, ".md");
+    const read = reviewLogs.filter((log) => ofRecord(log) && log.readAt !== null);
+    const untimed = read.filter((log) => log.launches.length === 0);
+    const reviewed = finished(reviews).length + untimed.length;
 
     /** `before` is what the step took in earlier launches. */
     const live = (step, elapsed, doing, after, before = 0) => {
@@ -253,24 +264,24 @@ export function leadStatus(main, { processes, now, headOf }) {
 
     const implementing = runningFor((command) => command.includes(ticket.session));
     if (implementing !== null) {
-      const next = finished(reviews).length + 1;
-      if (next > 1) return live("fix", implementing, "fixing", past.fromReview(next));
+      if (reviewed > 0) return live("fix", implementing, "fixing", past.fromReview(reviewed + 1));
       const doing = ticket.integration ? "integrating" : "implementing";
       return live("build", implementing, doing, past.fromReview(1), total(earlier(building, implementing)));
     }
     const reads = (role) => (command) => command.includes(`cross-review ${role}${record?.path}`);
     const reviewing = runningFor(reads(""));
     if (reviewing !== null) {
-      const n = finished(earlier(reviews, reviewing)).length + 1;
+      const before = untimed.filter((log) => log.readAt < now - reviewing).length;
+      const n = finished(earlier(reviews, reviewing)).length + before + 1;
       return live("review", reviewing, `in review ${n}`, past.afterReview(n));
     }
-    const reviewed = finished(reviews).length;
     const auditing = runningFor(reads("audit "));
     if (auditing !== null) {
       return live("review", auditing, "in security audit", past.afterReview(Math.max(1, reviewed)));
     }
 
-    const toFix = past.fromFix(reviewed + 1);
+    const restOfBuild = past.sum(past.rest("build", total(building)), past.fromReview(1));
+    const toFix = reviewed > 0 ? past.fromFix(reviewed + 1) : restOfBuild;
     if (ticket.status === "needs-info") return { state: "stopped: needs-info, which has to be answered first" };
     const accepted = { state: "accepted, on its way into the batch" };
     if (!record) {
@@ -281,14 +292,9 @@ export function leadStatus(main, { processes, now, headOf }) {
 
     const [verdict, audit] = [field(record.text, "Verdict"), field(record.text, "Audit")];
     const reviewedSha = shaIn(field(record.text, "Head"));
-    // The implementer opens a round when it is done; the round's review logs to <record>-r<round>.
+    // The implementer opens a round when it is done, so one without a finished review awaits it.
     const opened = Math.max(1, ...[...record.text.matchAll(/^## Round (\d+)/gm)].map((round) => Number(round[1])));
-    const readRounds = reviewLogs
-      .filter((log) => finished(log.launches).length > 0)
-      .map((log) => basename(log.path).match(/^(.+)-r(\d+)/) ?? [])
-      .filter(([, name]) => name === basename(record.path, ".md"))
-      .map(([, , round]) => Number(round));
-    const unread = readRounds.length > 0 && opened > Math.max(...readRounds);
+    const unread = read.length > 0 && opened > Math.max(...read.map((log) => log.round));
     if (unread || verdict.startsWith("requested")) {
       return { state: "waiting for its reviewer", time: past.fromReview(reviewed + 1) };
     }
@@ -308,7 +314,7 @@ export function leadStatus(main, { processes, now, headOf }) {
     if (ticket.accepted.startsWith("yes") && sameCommit(shaIn(ticket.accepted), reviewedSha)) return accepted;
     // `Accepted: no` outlives the fix. Only the lead writes the ticket after a passed review, so a
     // ticket older than the last review was refused before it.
-    const refused = ticket.accepted.startsWith("no ") && ticket.written > (finished(reviews).at(-1)?.end ?? 0);
+    const refused = ticket.accepted.startsWith("no ") && ticket.written > Math.max(0, ...read.map((log) => log.readAt));
     if (refused) return { state: "stopped: failed acceptance", time: toFix };
     return { state: "review passed, waiting for acceptance" };
   };
@@ -353,7 +359,10 @@ function main(argv) {
   };
   try {
     const checkout = dirname(git(argv[0] ?? ".", "rev-parse", "--path-format=absolute", "--git-common-dir"));
-    const listing = execFileSync("ps", ["-A", "-ww", "-o", "etime=,args="], { encoding: "utf8", maxBuffer: 1 << 28 });
+    const listing = execFileSync("ps", ["-A", "-ww", "-o", "etime=", "-o", "args="], {
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+    });
     const processes = listing.split("\n").flatMap((line) => {
       const [, etime, command] = line.match(/^\s*(\S+)\s+(.*)$/) ?? [];
       return command ? [{ command, elapsed: elapsedOf(etime) }] : [];
