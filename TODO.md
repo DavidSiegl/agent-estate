@@ -31,9 +31,6 @@
   reflex. Scanning `docs/*.md` too would refuse far more pull requests (an architecture map names most files), so it
   needs a narrower rule than the README's. Closes when the hook treats `docs/` by such a rule, or the skill says why
   it does not.
-- **This repo's README fails readme-sync's own scope test.** Its plugin bullet lists every hook with its rule, and
-  Changing a skill describes the eval runner's sandbox; both belong in `docs/`. Closes when the README is slimmed as
-  the skill's Slimming a README says.
 
 - **A handover in pi drops the session's name.** In Claude Code `hooks/context-handover.sh` carries the title across
   `/clear` (`note_title`, `retitle`), reading the old one from Claude Code's own process record. pi has no such record,
@@ -71,7 +68,7 @@
   every fetch, where a leftover process can capture it. … The README's Jenkins setup says nothing about either route,
   and the job's trust model (auto-merge trusts that App alone) assumes the agents cannot get its token." A token that
   posts as `jenkins_status_login` can forge the `pr-head` status that auto-merge, the `ci-cd` ruleset and Judged at PR
-  trust. Closes when the README's "Jenkins" names the job settings that close both routes, if they exist (for
+  trust. Closes when docs/ci.md's "Jenkins" names the job settings that close both routes, if they exist (for
   example, a Jenkinsfile read from a trusted source for pull requests, and a checkout credential with no status
   write, separate from the App Jenkins posts statuses with), or says plainly that the agents can reach that token,
   and the comments that call the App's status unforgeable by the agents say so too: `ci/judged-at-pr.sh`'s header and

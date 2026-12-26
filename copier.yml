@@ -94,7 +94,7 @@ jenkins_agent_label:
 
 # A Jenkinsfile edited past the template's (octoflow-gate's own stages) would need its edits merged by hand on
 # every update; owning it ends that, and template improvements stop reaching it, as do later changes to the
-# answers it renders (the jenkins_* ones, release). README.md's "Jenkins" says what an owned one must still do.
+# answers it renders (the jenkins_* ones, release). docs/ci.md's "Jenkins" says what an owned one must still do.
 jenkinsfile:
   type: str
   help: Who keeps the Jenkinsfile
@@ -126,7 +126,7 @@ jenkins_status_read_credential:
   when: "{{ ci == 'jenkins' }}"
   # Empty by default, so a repo updating from before it gets the Jenkinsfile it had. The id is rendered into a
   # single-quoted Groovy string in the Jenkinsfile, which a ' or \ would break. Why the token must not post as
-  # jenkins_status_login: README.md, "Jenkins".
+  # jenkins_status_login: docs/ci.md, "Jenkins".
   validator: >-
     {% if ci == 'jenkins' and ("'" in jenkins_status_read_credential or '\\' in jenkins_status_read_credential)
     %}Give a credential id without ' or \, or leave it empty{% endif %}
