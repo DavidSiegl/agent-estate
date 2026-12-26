@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Tests for init/apply.py: run `python3 tests/apply_test.py` (needs jinja2, which renders the
-starter gate as Copier would). They cover what it does outside a git work tree, where its
-steps never start, and, in a scratch repo with the scratch tracker and no ticket sync, so no
-step calls gh: its AGENTS.md step with no gate, and the .gitignore lines an own gate gets."""
+"""Tests for init/apply.py: run `python3 tests/apply_test.py`. They cover what it does
+outside a git work tree, where its steps never start, in a scratch render of `copier update`,
+and, in a scratch repo with the scratch tracker and no ticket sync, so no step calls gh: its
+AGENTS.md step with no gate, the review gate's directory, and the .gitignore lines an own
+gate gets."""
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-import jinja2
 
 APPLY = Path(__file__).resolve().parent.parent / "init" / "apply.py"
 ANSWERS = ["--repo=o/n", "--tracker=scratch", "--ticket-sync=false", "--review-gate=true"]
@@ -62,7 +61,7 @@ class ScratchRender(unittest.TestCase):
     def test_a_repo_without_a_commit_gets_the_files_alone(self):
         r, config, files = self.apply(lambda tmp: subprocess.run(["git", "init", "-q", tmp], env=ENV, check=True))
         self.assertEqual((r.returncode, r.stderr, config), (0, "", ""))
-        self.assertEqual(files, {".gitignore", "CLAUDE.md", "AGENTS.md", ".scratch"})
+        self.assertEqual(files, {".gitignore", "CLAUDE.md", "AGENTS.md"})
 
     def test_a_repo_with_a_commit_gets_every_step(self):
         r, config, _ = self.apply(init_repo)
@@ -105,9 +104,14 @@ class AgentsPointer(unittest.TestCase):
         self.assertNotIn("AGENTS.md", out)
 
     def test_another_wording_of_the_pointer_is_not_added_to(self):
-        self.agents.write_text("# Ours\n\nSee CLAUDE.md first.\n", encoding="utf-8")
+        self.agents.write_text("# Ours\n\nRead CLAUDE.md first.\n", encoding="utf-8")
         self.apply()
-        self.assertEqual(self.agents.read_text(encoding="utf-8"), "# Ours\n\nSee CLAUDE.md first.\n")
+        self.assertEqual(self.agents.read_text(encoding="utf-8"), "# Ours\n\nRead CLAUDE.md first.\n")
+
+    def test_a_mention_of_claude_md_that_sends_nobody_there_gains_the_pointer(self):
+        self.agents.write_text("# Ours\n\nKeep this file in sync with CLAUDE.md.\n", encoding="utf-8")
+        self.apply()
+        self.assertIn(self.POINTER, self.agents.read_text(encoding="utf-8"))
 
     def test_a_pointer_at_the_agents_doc_alone_gains_the_one_at_the_repo_s_own_rules(self):
         self.agents.write_text("# Ours\n\nRead docs/agents/README.md.\n", encoding="utf-8")
@@ -129,31 +133,45 @@ class AgentsPointer(unittest.TestCase):
         self.assertEqual(self.agents.read_text(encoding="utf-8"), "# Ours\n\n@docs/agents/README.md\n")
 
 
+class ReviewGate(unittest.TestCase):
+    """`copier update` removes a directory that its scratch renders hold and that is empty in the repo."""
+
+    def reviews_after(self, prepare):
+        """The names in .scratch/reviews/ after an update of a repo in which prepare made that directory's state."""
+        with tempfile.TemporaryDirectory() as tmp:
+            init_repo(tmp)
+            reviews = Path(tmp) / ".scratch" / "reviews"
+            prepare(reviews)
+            r = subprocess.run([sys.executable, APPLY, *ANSWERS, "--operation=update"], cwd=tmp, env=ENV,
+                               capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return [p.name for p in reviews.iterdir()]
+
+    def test_a_missing_or_empty_directory_ends_up_holding_a_file(self):
+        self.assertEqual(self.reviews_after(lambda reviews: None), [".keep"])
+        self.assertEqual(self.reviews_after(lambda reviews: reviews.mkdir(parents=True)), [".keep"])
+
+    def test_one_with_a_record_gains_nothing(self):
+        def with_record(reviews):
+            reviews.mkdir(parents=True)
+            (reviews / "01-a.md").write_text("# Review 01\n", encoding="utf-8")
+        self.assertEqual(self.reviews_after(with_record), ["01-a.md"])
+
+
 class GateOutputs(unittest.TestCase):
-    def ignored(self, gate_script):
-        """The lines of .gitignore after a copy with an own gate whose scripts/gate is gate_script."""
+    def test_own_gate_s_reports_are_ignored_whatever_its_script_says(self):
+        """The script may name a report by a glob, by a file's name, or leave writing it to what it calls."""
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(["git", "init", "-q", tmp], env=ENV, check=True)
             script = Path(tmp) / "scripts" / "gate"
             script.parent.mkdir()
-            script.write_text(gate_script, encoding="utf-8")
+            script.write_bytes(b"#!/bin/sh\n# gr\xfc\xdfe, in Latin-1\nexec make gate\n")
             r = subprocess.run([sys.executable, APPLY, *ANSWERS, "--gate=own", "--operation=copy"], cwd=tmp,
                                env=ENV, capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
-            return (Path(tmp) / ".gitignore").read_text(encoding="utf-8").splitlines()
-
-    def test_own_gate_ignores_the_reports_its_starter_asks_for(self):
-        starter = next((APPLY.parent.parent / "template").glob("*scripts*/*own*gate*.jinja"))
-        rendered = jinja2.Environment().from_string(starter.read_text(encoding="utf-8")).render(ci="jenkins")
-        ignored = self.ignored(rendered)
+            ignored = (Path(tmp) / ".gitignore").read_text(encoding="utf-8").splitlines()
         for report in ("quality.md", "quality.json", "test-results*.xml"):
             self.assertIn(report, ignored)
-
-    def test_own_gate_past_the_starter_ignores_only_the_reports_it_names(self):
-        ignored = self.ignored("#!/bin/sh\n# Writes quality.md.\n")
-        self.assertIn("quality.md", ignored)
-        self.assertNotIn("quality.json", ignored)
-        self.assertNotIn("test-results*.xml", ignored)
 
 
 if __name__ == "__main__":

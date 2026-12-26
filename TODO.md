@@ -189,8 +189,8 @@
   pull request stuck, once GitHub's response to concurrent update-branch calls has been seen; and the merge arm
   deletes the branch, or warns, when `settled` finds the pull request merged after its own `gh pr merge` failed.
 
-- **`apply.py` writes a second `.gitignore` header when a gate gains an output.** Review 27, F5: "An existing
-  own-gate repo already has `# What scripts/gate writes` above `quality.md`. On update, only `test-results*.xml` is
-  missing, so it is appended under a second copy of the same header." `ensure_lines` (`init/apply.py:96-105`) always
-  writes its comment above the lines it adds. Closes when it appends missing lines under an existing copy of its
-  comment, and `tests/apply_test.py` covers an update that adds one line.
+- **`apply.py` writes a second `.gitignore` header when a gate gains an output.** Review 27, F5: "An existing own-gate
+  repo already has `# What scripts/gate writes` above `quality.md`. On update, only `test-results*.xml` is missing, so
+  it is appended under a second copy of the same header." `ensure_lines` in `init/apply.py` always writes its comment,
+  now `# What scripts/gate may write`, above the lines it adds. Closes when it appends missing lines under an existing
+  copy of its comment, and `tests/apply_test.py` covers an update that adds one line.

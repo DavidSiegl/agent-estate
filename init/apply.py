@@ -12,30 +12,31 @@ ask for and leaves it alone when it is already there.
 
 On `update` copier runs this in its scratch renders of the old and the new template version
 too, and gives tasks no documented way to tell those apart. A render is not a git work tree
-(older copiers) or one without a commit (newer ones), while copier updates only a repo that
+(copier before 9.19.2) or one without a commit (since), while copier updates only a repo that
 has committed its answers. Outside a work tree this does nothing and exits 0. In one without
-a commit it runs only the steps that write .gitignore, CLAUDE.md, AGENTS.md and
-`.scratch/reviews/`: copier deletes from the repo a file only the old version's render has.
-What the renders write there is never merged into the repo, as copier.yml's _skip_if_exists
-lists those files.
+a commit it runs only the steps that write .gitignore, CLAUDE.md and AGENTS.md: copier deletes
+from the repo a file only the old version's render has. What the renders write there is never
+merged into the repo, as copier.yml's _skip_if_exists lists those files.
 
 The steps:
 
 - .gitignore gets `CLAUDE.local.md` (Claude Code's personal, uncommitted instructions),
-  `.scratch/` (scratch tracker or review gate) and what scripts/gate writes: with the
-  python gate its reports and the test and coverage files, with the own one those reports
-  the starter asks for that the repo's script still names. Lines are only ever added.
+  `.scratch/` (scratch tracker or review gate) and what scripts/gate may write: with the
+  python gate its reports and the test and coverage files, with the own one the reports CI
+  collects from it, whether or not the repo's script writes each. Lines are only ever added.
 - CLAUDE.md gets an `@docs/agents/README.md` import line, and AGENTS.md, which other
   tools read and which has no imports, a line telling the reader to read CLAUDE.md, the
   repo's own rules, and what it imports. Each file's own text stays the repo's: the line
-  is appended only when the file does not yet hold the import (CLAUDE.md) or name
-  CLAUDE.md in any wording (AGENTS.md), and a missing file is created holding only a title
+  is appended only when the file does not yet hold the import (CLAUDE.md) or the words
+  "Read CLAUDE.md" (AGENTS.md), and a missing file is created holding only a title
   and the line. An AGENTS.md that is a symlink is left alone, since appending would write
   through it, and so is one that CLAUDE.md is a symlink to.
 - `git config agent.ticketSync` is set to OWNER/NAME when ticket sync is on, unset when
   off. Setting it publishes every open .scratch/ ticket on the next sync (ticket-sync).
-- `.scratch/reviews/` at the repo root is created when the review gate is on. It is
-  never removed: it holds review records; turning the gate off is reported instead.
+- `.scratch/reviews/` at the repo root is created when the review gate is on, with a
+  `.keep` in it while it is otherwise empty: `copier update` removes from the repo an empty
+  directory that a scratch render has, as v0.4.0's do, which would turn the gate off. This
+  never removes it: it holds review records; turning the gate off is reported instead.
 - With a Python package: pyproject.toml gets the gate's rules (init/pyproject-tools.toml,
   aimed at the package's directory, NAME/ or src/NAME/, which must exist) unless it
   already has a [tool.ruff.lint] table, which is reported and left alone, and `uv add
@@ -59,9 +60,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 GATE_DEV_TOOLS = ["mutmut", "mypy", "pymarkdownlnt", "pytest", "pytest-cov", "pytest-randomly", "ruff"]
-# What each kind of scripts/gate writes at the repo root (the --gate answer). `own` is what
-# the starter gate's header invites; which of them a repo's own script writes is its choice
-# (own_gate_outputs).
+# What each kind of scripts/gate may write at the repo root (the --gate answer). `own` is what
+# the starter gate's header invites; which of them a repo's own script writes is its choice.
 GATE_OUTPUTS = {
     "python": [".coverage", "coverage.xml", "test-results.xml", "quality.md", "quality.json"],
     "own": ["quality.md", "quality.json", "test-results*.xml"],
@@ -69,12 +69,13 @@ GATE_OUTPUTS = {
 }
 # The lines that lead to docs/agents/README.md: an import in CLAUDE.md for Claude Code, and
 # prose in AGENTS.md that sends other tools to CLAUDE.md, whose rules they would miss if it
-# named the imported file alone. Each is found again by what it points at, not by its wording
-# (ensure_pointer), so the prose may be reworded freely.
+# named the imported file alone. The prose is found again by its opening words,
+# AGENTS_POINTER_START, so the rest of it may be reworded freely.
 AGENTS_DOC = "docs/agents/README.md"
 CLAUDE_IMPORT = f"@{AGENTS_DOC}"
-AGENTS_POINTER = (f"Read CLAUDE.md, this repo's rules for agents, and the files its `@` lines name, {AGENTS_DOC}"
-                  " (issue tracker, review gate, quality gate) among them.")
+AGENTS_POINTER_START = "Read CLAUDE.md"
+AGENTS_POINTER = (f"{AGENTS_POINTER_START}, this repo's rules for agents, and the files its `@` lines name,"
+                  f" {AGENTS_DOC} (issue tracker, review gate, quality gate) among them.")
 
 # Label, colour and description of the label that keeps auto-merge off a pull request.
 HOLD_LABEL = ("no-automerge", "b60205", "Auto-merge leaves this pull request for a human")
@@ -122,29 +123,20 @@ def ensure_lines(path: Path, comment: str, lines: list[str]) -> None:
     print(f"{path.name}: added {', '.join(missing)}")
 
 
-def own_gate_outputs(root: Path) -> list[str]:
-    """The reports the starter gate asks for (GATE_OUTPUTS["own"]) that the scripts/gate of
-    the repo at root names; none when it has no scripts/gate. Raises OSError when it cannot
-    be read."""
-    script = root / "scripts" / "gate"
-    text = script.read_text(encoding="utf-8") if script.exists() else ""
-    return [output for output in GATE_OUTPUTS["own"] if output in text]
-
-
-def ensure_pointer(path: Path, pointer: str, target: str) -> None:
-    """Make the file at path, in the repo's root, point its reader at target. It already does
-    when its text contains target, so a hand-edited wording counts; else pointer, a line, is
-    appended after a blank line, or, when the file is missing, it is created holding the
-    repo's name as its title and pointer. Raises OSError when it cannot."""
+def ensure_pointer(path: Path, pointer: str, mark: str) -> None:
+    """Make the file at path, in the repo's root, hold pointer, a line. It already does when
+    its text contains mark, the part of pointer that a hand-edited wording must keep; else
+    pointer is appended after a blank line, or, when the file is missing, it is created
+    holding the repo's name as its title and pointer. Raises OSError when it cannot."""
     if not path.exists():
         path.write_text(f"# {path.parent.name}\n\n{pointer}\n", encoding="utf-8")
-        print(f"{path.name}: created, pointing at {target}")
+        print(f"{path.name}: created, holding: {pointer}")
         return
     text = path.read_text(encoding="utf-8")
-    if target in text:
+    if mark in text:
         return
     path.write_text(text.rstrip("\n") + f"\n\n{pointer}\n", encoding="utf-8")
-    print(f"{path.name}: added the pointer to {target}")
+    print(f"{path.name}: added: {pointer}")
 
 
 def ensure_ticket_sync(repo: str | None) -> None:
@@ -161,12 +153,16 @@ def ensure_ticket_sync(repo: str | None) -> None:
 
 
 def ensure_review_gate(root: Path, on: bool) -> None:
-    """Create .scratch/reviews/ when on; when off, only report one that exists."""
+    """When on, create .scratch/reviews/ and keep it from being empty (the module docstring
+    says why); when off, only report one that exists."""
     reviews = root / ".scratch" / "reviews"
-    if on and not reviews.is_dir():
-        reviews.mkdir(parents=True)
-        print(".scratch/reviews/: created; Claude's pushes now need a passing cross-review")
-    elif not on and reviews.is_dir():
+    if on:
+        if not reviews.is_dir():
+            reviews.mkdir(parents=True)
+            print(".scratch/reviews/: created; Claude's pushes now need a passing cross-review")
+        if not any(reviews.iterdir()):
+            (reviews / ".keep").touch()
+    elif reviews.is_dir():
         print(".scratch/reviews/ exists, so the review gate stays on; remove it by hand to turn it off")
 
 
@@ -228,15 +224,14 @@ def main() -> int:
         ignores = [".scratch/"] if a.tracker == "scratch" or review_gate else []
         if ignores:
             ensure_lines(root / ".gitignore", "The tracker's specs, tickets and review records", ignores)
-        outputs = own_gate_outputs(root) if a.gate == "own" else GATE_OUTPUTS[a.gate]
-        ensure_lines(root / ".gitignore", "What scripts/gate writes", outputs)
+        ensure_lines(root / ".gitignore", "What scripts/gate may write", GATE_OUTPUTS[a.gate])
         claude, agents = root / "CLAUDE.md", root / "AGENTS.md"
         ensure_pointer(claude, CLAUDE_IMPORT, CLAUDE_IMPORT)
         if not agents.is_symlink() and not (agents.exists() and agents.samefile(claude)):
-            ensure_pointer(agents, AGENTS_POINTER, claude.name)
-        ensure_review_gate(root, review_gate)
+            ensure_pointer(agents, AGENTS_POINTER, AGENTS_POINTER_START)
         if is_scratch_render(a.operation):
             return 0
+        ensure_review_gate(root, review_gate)
         ensure_ticket_sync(a.repo if ticket_sync else None)
         if a.python_package:
             ensure_python_gate(root, a.python_package)
