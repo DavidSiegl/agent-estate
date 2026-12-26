@@ -7,12 +7,19 @@
 
 copier.yml runs this after `copier copy` and `copier update`, with the answers and the
 operation, in the destination repo, which must be a git work tree: on `copy` outside one
-it fails, saying so. On `update` outside one it does nothing and exits 0, since that is
-one of the scratch renders of the old and new template versions copier diffs, which it
-runs this in too and which are not repos (copier refuses to update a destination that is
-not one, and gives tasks no documented way to tell those renders apart). It is idempotent: each step
-brings one thing to the state the answers ask for and leaves it alone when it is already
-there. The steps:
+it fails, saying so. It is idempotent: each step brings one thing to the state the answers
+ask for and leaves it alone when it is already there.
+
+On `update` copier runs this in its scratch renders of the old and the new template version
+too, and gives tasks no documented way to tell those apart. A render is not a git work tree
+(older copiers) or one without a commit (newer ones), while copier updates only a repo that
+has committed its answers. Outside a work tree this does nothing and exits 0. In one without
+a commit it runs only the steps that write .gitignore, CLAUDE.md, AGENTS.md and
+`.scratch/reviews/`: copier deletes from the repo a file only the old version's render has.
+What the renders write there is never merged into the repo, as copier.yml's _skip_if_exists
+lists those files.
+
+The steps:
 
 - .gitignore gets `CLAUDE.local.md` (Claude Code's personal, uncommitted instructions),
   `.scratch/` (scratch tracker or review gate) and what scripts/gate writes: with the
@@ -95,6 +102,12 @@ def run(*cmd: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     if check and done.returncode != 0:
         raise StepFailed(f"{' '.join(cmd)}: {done.stderr.strip() or done.stdout.strip()}")
     return done
+
+
+def is_scratch_render(operation: str) -> bool:
+    """Whether the cwd, a git work tree, is one of copier update's scratch renders rather than
+    the repo being updated (the module docstring says how they are told apart)."""
+    return operation == "update" and run("git", "rev-parse", "-q", "--verify", "HEAD", check=False).returncode != 0
 
 
 def ensure_lines(path: Path, comment: str, lines: list[str]) -> None:
@@ -221,8 +234,10 @@ def main() -> int:
         ensure_pointer(claude, CLAUDE_IMPORT, CLAUDE_IMPORT)
         if not agents.is_symlink() and not (agents.exists() and agents.samefile(claude)):
             ensure_pointer(agents, AGENTS_POINTER, claude.name)
-        ensure_ticket_sync(a.repo if ticket_sync else None)
         ensure_review_gate(root, review_gate)
+        if is_scratch_render(a.operation):
+            return 0
+        ensure_ticket_sync(a.repo if ticket_sync else None)
         if a.python_package:
             ensure_python_gate(root, a.python_package)
         labels = TRIAGE_LABELS if a.tracker == "github" else []

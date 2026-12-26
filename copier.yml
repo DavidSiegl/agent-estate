@@ -9,10 +9,15 @@ _min_copier_version: "9.6"
 
 # A repo-owned file is the repo's from its first render: Copier writes the template's once
 # and `copier update` never overwrites it. scripts/gate is a starter with `gate: own` (the
-# octoflow-gate one stays the template's); the Jenkinsfile, with `jenkinsfile: own`.
+# octoflow-gate one stays the template's); the Jenkinsfile, with `jenkinsfile: own`. The last
+# three are no template files: init/apply.py writes them, in the scratch renders `copier
+# update` compares too, and listing them keeps copier from merging those into the repo's own.
 _skip_if_exists:
   - "{% if gate == 'own' %}scripts/gate{% endif %}"
   - "{% if jenkinsfile == 'own' %}Jenkinsfile{% endif %}"
+  - /.gitignore
+  - /CLAUDE.md
+  - /AGENTS.md
 
 # Post-copy and post-update steps that are not template files: they edit files the repo
 # already owns (.gitignore, CLAUDE.md, pyproject.toml) and set state outside the tree.

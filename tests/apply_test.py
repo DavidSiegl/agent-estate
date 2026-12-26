@@ -19,6 +19,13 @@ ANSWERS = ["--repo=o/n", "--tracker=scratch", "--ticket-sync=false", "--review-g
 ENV = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
 
 
+def init_repo(root):
+    """Make root a git repo with a commit, as every repo `copier update` runs in is."""
+    subprocess.run(["git", "init", "-q", root], env=ENV, check=True)
+    subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+                    "--no-verify", "--no-gpg-sign", "-m", "init"], env=ENV, check=True)
+
+
 class OutsideAWorkTree(unittest.TestCase):
     def apply(self, operation):
         with tempfile.TemporaryDirectory() as tmp:
@@ -38,6 +45,31 @@ class OutsideAWorkTree(unittest.TestCase):
         self.assertEqual(written, [])
 
 
+class ScratchRender(unittest.TestCase):
+    """copier update runs apply.py in renders of its own, git repos without a commit."""
+
+    def apply(self, prepare):
+        """apply.py's run, on update with ticket sync and a Python gate, in a repo prepare made; and its files."""
+        with tempfile.TemporaryDirectory() as tmp:
+            prepare(tmp)
+            r = subprocess.run([sys.executable, APPLY, "--repo=o/n", "--tracker=scratch", "--ticket-sync=true",
+                                "--review-gate=true", "--gate=python", "--python-package=p", "--operation=update"],
+                               cwd=tmp, env=ENV, capture_output=True, text=True, check=False)
+            config = subprocess.run(["git", "-C", tmp, "config", "--get", "agent.ticketSync"], env=ENV,
+                                    capture_output=True, text=True, check=False).stdout.strip()
+            return r, config, {p.name for p in Path(tmp).iterdir()} - {".git"}
+
+    def test_a_repo_without_a_commit_gets_the_files_alone(self):
+        r, config, files = self.apply(lambda tmp: subprocess.run(["git", "init", "-q", tmp], env=ENV, check=True))
+        self.assertEqual((r.returncode, r.stderr, config), (0, "", ""))
+        self.assertEqual(files, {".gitignore", "CLAUDE.md", "AGENTS.md", ".scratch"})
+
+    def test_a_repo_with_a_commit_gets_every_step(self):
+        r, config, _ = self.apply(init_repo)
+        self.assertEqual(config, "o/n")
+        self.assertIn("no pyproject.toml", r.stderr)
+
+
 class AgentsPointer(unittest.TestCase):
     POINTER = "Read CLAUDE.md"
 
@@ -45,7 +77,7 @@ class AgentsPointer(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        subprocess.run(["git", "init", "-q", self.root], env=ENV, check=True)
+        init_repo(self.root)
         self.agents = self.root / "AGENTS.md"
 
     def apply(self):
