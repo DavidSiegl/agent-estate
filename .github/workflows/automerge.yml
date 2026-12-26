@@ -142,7 +142,7 @@ jobs:
                  -f expected_head_sha="$SHA" >/dev/null; then
               echo "#$pr: $behind commits behind main; updated, and the checks of its new head decide"
             elif ! settled "$pr"; then
-              echo "::error::#$pr: $behind commits behind main, and updating it failed (a conflict waits for a human)"
+              echo "::error::#$pr: $behind commits behind main, and updating it failed, as the error above says; resolve a conflict with main by hand, else rerun this run"
               failed=1
             fi
           done

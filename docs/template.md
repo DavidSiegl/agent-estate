@@ -13,7 +13,8 @@ The files Copier rendered (`docs/agents/*`, `scripts/gate`, `Jenkinsfile`) are t
 the repo-owned ones, which Copier writes once and never again: the starter `scripts/gate` of `gate: own`, and the
 `Jenkinsfile` of `jenkinsfile: own` ([Jenkins](ci.md#jenkins)). `apply.py` reruns and is idempotent. `CLAUDE.md` only
 gains an `@docs/agents/README.md` import line, and `AGENTS.md`, for tools other than Claude Code, a line telling them to
-read that file, so neither's own text is ever rewritten. An `AGENTS.md` that is a symlink to `CLAUDE.md` is left alone.
+read `CLAUDE.md` and what it imports, so neither's own text is ever rewritten. An `AGENTS.md` that is a symlink, or that
+`CLAUDE.md` is a symlink to, is left alone.
 
 A repo with auto-merge whose `ci-cd` ruleset was set before it required strict status checks needs
 `init/github-rules.py` run again ([CI and auto-merge](ci.md)): auto-merge relies on GitHub refusing to merge a pull

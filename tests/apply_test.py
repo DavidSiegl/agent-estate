@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Tests for init/apply.py: run `python3 tests/apply_test.py`. They cover what it does outside
-a git work tree, where its steps never start, and, in a scratch repo with the scratch tracker
-and no ticket sync, so no step calls gh: its AGENTS.md step with no gate, and the .gitignore
-lines the own gate gets."""
+"""Tests for init/apply.py: run `python3 tests/apply_test.py` (needs jinja2, which renders the
+starter gate as Copier would). They cover what it does outside a git work tree, where its
+steps never start, and, in a scratch repo with the scratch tracker and no ticket sync, so no
+step calls gh: its AGENTS.md step with no gate, and the .gitignore lines an own gate gets."""
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import jinja2
 
 APPLY = Path(__file__).resolve().parent.parent / "init" / "apply.py"
 ANSWERS = ["--repo=o/n", "--tracker=scratch", "--ticket-sync=false", "--review-gate=true"]
@@ -37,7 +39,7 @@ class OutsideAWorkTree(unittest.TestCase):
 
 
 class AgentsPointer(unittest.TestCase):
-    POINTER = "Read docs/agents/README.md"
+    POINTER = "Read CLAUDE.md"
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -70,10 +72,17 @@ class AgentsPointer(unittest.TestCase):
         self.assertEqual(self.agents.read_text(encoding="utf-8"), before)
         self.assertNotIn("AGENTS.md", out)
 
-    def test_an_older_wording_of_the_pointer_is_not_added_to(self):
-        self.agents.write_text("# Ours\n\nSee docs/agents/README.md first.\n", encoding="utf-8")
+    def test_another_wording_of_the_pointer_is_not_added_to(self):
+        self.agents.write_text("# Ours\n\nSee CLAUDE.md first.\n", encoding="utf-8")
         self.apply()
-        self.assertEqual(self.agents.read_text(encoding="utf-8"), "# Ours\n\nSee docs/agents/README.md first.\n")
+        self.assertEqual(self.agents.read_text(encoding="utf-8"), "# Ours\n\nSee CLAUDE.md first.\n")
+
+    def test_a_pointer_at_the_agents_doc_alone_gains_the_one_at_the_repo_s_own_rules(self):
+        self.agents.write_text("# Ours\n\nRead docs/agents/README.md.\n", encoding="utf-8")
+        self.apply()
+        text = self.agents.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Ours\n\nRead docs/agents/README.md.\n"), text)
+        self.assertIn(self.POINTER, text)
 
     def test_a_symlink_to_claude_md_is_left_alone(self):
         os.symlink("CLAUDE.md", self.agents)
@@ -81,18 +90,38 @@ class AgentsPointer(unittest.TestCase):
         self.assertTrue(self.agents.is_symlink())
         self.assertNotIn(self.POINTER, (self.root / "CLAUDE.md").read_text(encoding="utf-8"))
 
+    def test_a_claude_md_linked_to_it_does_not_point_it_at_itself(self):
+        self.agents.write_text("# Ours\n", encoding="utf-8")
+        os.symlink("AGENTS.md", self.root / "CLAUDE.md")
+        self.apply()
+        self.assertEqual(self.agents.read_text(encoding="utf-8"), "# Ours\n\n@docs/agents/README.md\n")
+
 
 class GateOutputs(unittest.TestCase):
-    def test_own_gate_ignores_its_reports_and_the_test_reports_its_starter_asks_for(self):
+    def ignored(self, gate_script):
+        """The lines of .gitignore after a copy with an own gate whose scripts/gate is gate_script."""
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(["git", "init", "-q", tmp], env=ENV, check=True)
+            script = Path(tmp) / "scripts" / "gate"
+            script.parent.mkdir()
+            script.write_text(gate_script, encoding="utf-8")
             r = subprocess.run([sys.executable, APPLY, *ANSWERS, "--gate=own", "--operation=copy"], cwd=tmp,
                                env=ENV, capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
-            ignored = (Path(tmp) / ".gitignore").read_text(encoding="utf-8").splitlines()
+            return (Path(tmp) / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+    def test_own_gate_ignores_the_reports_its_starter_asks_for(self):
+        starter = next((APPLY.parent.parent / "template").glob("*scripts*/*own*gate*.jinja"))
+        rendered = jinja2.Environment().from_string(starter.read_text(encoding="utf-8")).render(ci="jenkins")
+        ignored = self.ignored(rendered)
+        for report in ("quality.md", "quality.json", "test-results*.xml"):
+            self.assertIn(report, ignored)
+
+    def test_own_gate_past_the_starter_ignores_only_the_reports_it_names(self):
+        ignored = self.ignored("#!/bin/sh\n# Writes quality.md.\n")
         self.assertIn("quality.md", ignored)
-        self.assertIn("quality.json", ignored)
-        self.assertIn("test-results*.xml", ignored)
+        self.assertNotIn("quality.json", ignored)
+        self.assertNotIn("test-results*.xml", ignored)
 
 
 if __name__ == "__main__":
