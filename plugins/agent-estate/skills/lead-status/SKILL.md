@@ -61,5 +61,6 @@ clock time with its range ("7 of 11 tickets are accepted; the rest should be don
 - one line on what the estimate rests on: how many finished runs, and which
   part is a guess for want of them.
 
-With nothing dispatched and open, say that in one sentence instead. If you are
-the lead, go on afterwards with whatever you were doing.
+Tickets the board still holds back count as unfinished, also when nothing is
+dispatched. Only when none is left either way, say that in one sentence
+instead. If you are the lead, go on afterwards with whatever you were doing.
