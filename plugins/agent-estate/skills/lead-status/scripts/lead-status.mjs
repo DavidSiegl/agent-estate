@@ -1,0 +1,286 @@
+#!/usr/bin/env node
+// Print where each ticket a lead dispatched stands, and about how long it still needs.
+//
+//   node lead-status.mjs [repo]
+//
+// Covers every ticket and integration ticket under the main checkout's .scratch/ whose
+// `Dispatch:` names a run and whose `Status:` is not resolved or wontfix, whichever lead
+// dispatched it. [repo] is any directory of the repo, the current one by default. Writes
+// nothing. Exits 1 with git's or ps's error when either fails.
+//
+// Times are wall clock, as `middle (lower quartile–upper quartile)`, taken from the runs
+// that finished in this repo. They end at a passed review: the lead's acceptance, the
+// batch's integration and the pull request come after. "overdue" means the run has
+// already taken longer than every finished run of its kind, so only the steps after it are counted.
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const MINUTE = 60_000;
+const LOWER = 0.25;
+const MIDDLE = 0.5;
+const UPPER = 0.75;
+// Fewer finished runs than this say too little about their kind on their own.
+const ENOUGH_RUNS = 3;
+
+/** The value of `text`'s first `<name>:` line, "" when it has none. */
+function field(text, name) {
+  return text.match(new RegExp(`^${name}:[ \\t]*(.*)$`, "m"))?.[1].trim() ?? "";
+}
+
+/** The files in `dir` whose names `pattern` matches, as paths; none when `dir` does not exist. */
+function filesIn(dir, pattern) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((name) => pattern.test(name)).sort().map((name) => join(dir, name));
+}
+
+/** The files .scratch/<any feature>/<sub>/<a name `pattern` matches>. */
+function scratchFiles(scratch, sub, pattern) {
+  if (!existsSync(scratch)) return [];
+  return readdirSync(scratch, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => filesIn(join(scratch, entry.name, sub), pattern));
+}
+
+/** Every dispatched ticket, finished ones included: their runs are the history. */
+function dispatchedTickets(scratch) {
+  const read = (integration) => (path) => {
+    const text = readFileSync(path, "utf8");
+    const [branch, worktree, session] = field(text, "Dispatch").split(/\s+/);
+    const id = `${basename(dirname(dirname(path)))}/${basename(path, ".md")}`;
+    const [status, accepted] = [field(text, "Status"), field(text, "Accepted")];
+    return { id, integration, branch, worktree, session, status, accepted };
+  };
+  return [
+    ...scratchFiles(scratch, "issues", /\.md$/).map(read(false)),
+    ...scratchFiles(scratch, "batches", /\.md$/).map(read(true)),
+  ].filter((ticket) => ticket.session);
+}
+
+/**
+ * The launches a stream-json log holds, oldest first: a resumed session appends to its
+ * log. `cwd` is the directory the session started in; `end` is null for a launch that has not
+ * finished, was cut off, or ended in an error. Empty for a log without Claude Code's timestamps (pi's).
+ */
+function launches(path) {
+  // Logs reach 70 MB, so only the lines that mark a launch's start or end are parsed. The
+  // same text inside a tool's output has its quotes escaped and does not match.
+  const log = readFileSync(path);
+  const starts = new Set();
+  for (const mark of ['"hook_event":"SessionStart"', '"subtype":"init"', '"type":"result"']) {
+    for (let at = log.indexOf(mark); at >= 0; at = log.indexOf(mark, at + mark.length)) {
+      starts.add(log.lastIndexOf("\n", at) + 1);
+    }
+  }
+  const found = [];
+  let current = null;
+  for (const start of [...starts].sort((a, b) => a - b)) {
+    const newline = log.indexOf("\n", start);
+    if (newline < 0) break; // still being written
+    let event;
+    try {
+      event = JSON.parse(log.toString("utf8", start, newline));
+    } catch {
+      continue; // a line cut off by a kill, with the next launch's first event on its end
+    }
+    const time = Date.parse(event.written_at);
+    if (Number.isNaN(time)) continue;
+    // One launch fires several SessionStart hooks before its init. A compaction fires them
+    // too, and a background task waking the session repeats the init; neither is a launch.
+    const launching = /^SessionStart:(startup|resume)$/.test(event.hook_name ?? "");
+    if (!current || (launching && current.cwd)) found.push((current = { start: time, end: null, cwd: null }));
+    if (event.subtype === "init") current.cwd ??= event.cwd;
+    if (event.type === "result") current.end = event.is_error ? null : time;
+  }
+  return found;
+}
+
+/** The `q` quantile of `numbers`, interpolated; null when there are none. */
+function quantile(numbers, q) {
+  if (numbers.length === 0) return null;
+  const sorted = [...numbers].sort((a, b) => a - b);
+  const at = (sorted.length - 1) * q;
+  const below = Math.floor(at);
+  return sorted[below] + (sorted[Math.min(below + 1, sorted.length - 1)] - sorted[below]) * (at - below);
+}
+
+/**
+ * What the finished runs say about the time a ticket still needs.
+ *
+ * `runs` are finished launches as { step, integration, took }, `step` being "first" (an implementer's
+ * first launch), "resumed" or "review"; `rounds` are accepted tickets as { integration, reviews }, the number of
+ * reviews each took. Every method returns a function from a quantile to milliseconds, or
+ * to null without history.
+ */
+function history(runs, rounds, integration) {
+  // Integrations run differently from tickets, so they are only mixed when one kind has too few.
+  const pick = (all) => {
+    const own = all.filter((one) => one.integration === integration);
+    return own.length >= ENOUGH_RUNS ? own : all;
+  };
+  const took = (step) => pick(runs.filter((run) => run.step === step)).map((run) => run.took);
+  const sum = (...parts) => (q) => {
+    const times = parts.map((part) => part(q));
+    return times.includes(null) ? null : times.reduce((a, b) => a + b, 0);
+  };
+  const whole = (step) => (q) => quantile(took(step), q);
+  /** The rounds of fixing and reviewing again that usually follow review number `n`. */
+  const afterReview = (n) => (q) => {
+    const more = pick(rounds.filter((one) => one.reviews >= n)).map((one) => one.reviews - n);
+    const count = quantile(more, q) ?? 0;
+    return count === 0 ? 0 : sum(whole("resumed"), whole("review"))(q) * count;
+  };
+  const fromReview = (n) => sum(whole("review"), afterReview(n));
+  return {
+    /** From an implementer's first launch to a passed review. */
+    fromStart: sum(whole("first"), fromReview(1)),
+    /** From launching review number `n`. */
+    fromReview,
+    /** From resuming the implementer, review number `n` being the next. */
+    fromResume: (n) => sum(whole("resumed"), fromReview(n)),
+    afterReview,
+    /** What a run of `step` that has already taken `elapsed` still needs: 0 when overdue. */
+    rest: (step, elapsed) => (q) =>
+      took(step).length === 0 ? null : (quantile(took(step).filter((t) => t > elapsed), q) ?? elapsed) - elapsed,
+    overdue: (step, elapsed) => took(step).length > 0 && took(step).every((t) => t <= elapsed),
+    sum,
+  };
+}
+
+function minutes(ms) {
+  const total = Math.round(ms / MINUTE);
+  return total < 60 ? `${total}m` : `${Math.floor(total / 60)}h${String(total % 60).padStart(2, "0")}m`;
+}
+
+function spread(time) {
+  if (time(MIDDLE) === null) return "no finished runs to estimate from";
+  return `~${minutes(time(MIDDLE))} (${minutes(time(LOWER))}–${minutes(time(UPPER))})`;
+}
+
+/**
+ * The report, as the header describes it. `main` is the main checkout, `commands` the command lines
+ * of the running processes, `now` milliseconds since the epoch, and `headOf` gives a worktree's head
+ * sha, or null when the worktree is gone.
+ */
+export function leadStatus(main, { commands, now, headOf }) {
+  const scratch = join(main, ".scratch");
+  const tickets = dispatchedTickets(scratch);
+  const reviewDir = join(scratch, "reviews");
+  const records = filesIn(reviewDir, /\.md$/).map((path) => ({ path, text: readFileSync(path, "utf8") }));
+  // Only the program itself counts: the shell that launched it may quote the same line.
+  const running = commands.filter((line) => /^(\S*\/)?(claude|pi|node|g?timeout) /.test(line));
+
+  // A review is matched to its ticket by the worktree it ran in, since an integration takes over the
+  // record of a ticket it merged and goes on counting that record's rounds.
+  const logs = scratchFiles(scratch, "logs", /\.jsonl(\.audit)?$/);
+  const logged = logs.map((path) => ({ path, launches: launches(path) }));
+  const work = tickets.map((ticket) => {
+    const own = logged.find((log) => basename(log.path) === `${ticket.branch}.jsonl`)?.launches ?? [];
+    const inWorktree = (audit) =>
+      logged
+        .filter((log) => dirname(log.path) === join(reviewDir, "logs") && log.path.endsWith(".audit") === audit)
+        .flatMap((log) => log.launches)
+        .filter((launch) => launch.cwd === ticket.worktree)
+        .sort((a, b) => a.start - b.start);
+    return { ticket, own, reviews: inWorktree(false), audits: inWorktree(true) };
+  });
+  const runs = work.flatMap(({ ticket: { integration }, own, reviews }) =>
+    [
+      ...own.map((launch, i) => ({ ...launch, step: i === 0 ? "first" : "resumed" })),
+      ...reviews.map((launch) => ({ ...launch, step: "review" })),
+    ]
+      .filter((launch) => launch.end !== null)
+      .map(({ step, start, end }) => ({ step, integration, took: end - start })),
+  );
+  const finishedReviews = (reviews) => reviews.filter((review) => review.end !== null).length;
+  const rounds = work
+    .filter(({ ticket, reviews }) => ticket.accepted.startsWith("yes") && finishedReviews(reviews) > 0)
+    .map(({ ticket, reviews }) => ({ integration: ticket.integration, reviews: finishedReviews(reviews) }));
+
+  /**
+   * What the ticket is doing, and `time`, what it still needs to a passed review: absent once
+   * it has one or while it waits on an answer.
+   */
+  const standing = ({ ticket, own, reviews, audits }) => {
+    const past = history(runs, rounds, ticket.integration);
+    const record = records.find(({ text }) => field(text, "Branch") === ticket.branch);
+    const reviewed = finishedReviews(reviews);
+
+    const live = (step, launch, doing, after) => {
+      const elapsed = launch ? Math.max(0, now - launch.start) : 0;
+      const since = launch ? `for ${minutes(elapsed)}` : "since a moment ago";
+      const late = past.overdue(step, elapsed) ? ", overdue" : "";
+      return { state: `${doing} ${since}${late}`, time: past.sum(past.rest(step, elapsed), after) };
+    };
+    if (running.some((line) => line.includes(ticket.session))) {
+      const first = own.length <= 1;
+      const doing = first ? (ticket.integration ? "integrating" : "implementing") : "implementer resumed,";
+      return live(first ? "first" : "resumed", own.at(-1), doing, past.fromReview(reviewed + 1));
+    }
+    const reads = (line) => line.includes("cross-review ") && line.includes(record.path);
+    const readers = record ? running.filter(reads) : [];
+    if (readers.length > 0) {
+      const reviewing = readers.some((line) => !line.includes("cross-review audit "));
+      const unfinished = (reviewing ? reviews : audits).findLast((launch) => launch.end === null);
+      const n = reviewing ? reviewed + 1 : Math.max(1, reviewed);
+      return live("review", unfinished, reviewing ? `in review ${n}` : "in security audit", past.afterReview(n));
+    }
+
+    if (ticket.accepted.startsWith("yes")) return { state: "accepted, on its way into the batch" };
+    if (ticket.status === "needs-info") return { state: "stopped: needs-info, which has to be answered first" };
+    const fix = past.fromResume(reviewed + 1);
+    if (ticket.accepted.startsWith("no ")) return { state: "stopped: failed acceptance", time: fix };
+    if (!record) return { state: "stopped before opening its review record", time: fix };
+    const verdicts = [field(record.text, "Verdict"), field(record.text, "Audit")];
+    const says = (word) => verdicts.some((verdict) => verdict.startsWith(word));
+    if (says("blocked")) return { state: "stopped: review blocked, which the user has to settle" };
+    // A verdict on another sha is an earlier round's: the implementer has committed since.
+    const head = headOf(ticket.worktree);
+    const stale = head !== null && field(record.text, "Head") !== head;
+    if (stale || says("requested")) return { state: "waiting for its reviewer", time: past.fromReview(reviewed + 1) };
+    if (says("findings")) return { state: "stopped: findings to adjudicate", time: fix };
+    return { state: "review passed, waiting for acceptance" };
+  };
+
+  const open = work.filter(({ ticket }) => !["resolved", "wontfix"].includes(ticket.status));
+  const lines = open.map((one) => {
+    const { state, time } = standing(one);
+    return `${one.ticket.id}: ${state}${time ? `; to a passed review: ${spread(time)}` : ""}`;
+  });
+  if (lines.length === 0) lines.push("no dispatched ticket is open");
+  const count = (step) => runs.filter((run) => run.step === step).length;
+  const counts = `${count("first")} first launches, ${count("resumed")} resumes and ${count("review")} reviews`;
+  return [
+    ...lines,
+    "",
+    `a ticket not dispatched yet, launch to passed review: ${spread(history(runs, rounds, false).fromStart)}`,
+    `an integration not dispatched yet, the same: ${spread(history(runs, rounds, true).fromStart)}`,
+    `from ${counts} finished in this repo`,
+  ].join("\n");
+}
+
+function main(argv) {
+  if (argv.length > 1) {
+    console.error("usage: lead-status.mjs [repo]");
+    return 2;
+  }
+  const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+  try {
+    const checkout = dirname(git(argv[0] ?? ".", "rev-parse", "--path-format=absolute", "--git-common-dir"));
+    const listing = execFileSync("ps", ["-A", "-ww", "-o", "args="], { encoding: "utf8", maxBuffer: 1 << 28 });
+    const headOf = (worktree) => (existsSync(worktree) ? git(worktree, "rev-parse", "HEAD") : null);
+    console.log(leadStatus(checkout, { commands: listing.split("\n"), now: Date.now(), headOf }));
+    return 0;
+  } catch (error) {
+    console.error(`lead-status: ${error.message}`);
+    return 1;
+  }
+}
+
+// node leaves argv[1] unresolved and may set it to a non-file (`node -e ... arg`).
+const invoked = process.argv[1];
+if (invoked && existsSync(invoked) && fileURLToPath(import.meta.url) === realpathSync(invoked)) {
+  process.exitCode = main(process.argv.slice(2));
+}
