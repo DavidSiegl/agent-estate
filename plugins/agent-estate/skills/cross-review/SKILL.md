@@ -196,7 +196,8 @@ to re-run is the reviewer's call, not the author of the fix's.
 reader's start is its own previous sha (above), not the other reader's, or
 `Base:` when it has none. A **reviewed merge** is a commit that merges exactly
 two parents (`<sha>^3` does not resolve), the second an ancestor of
-`origin/<default>` or the `Head:` of a record the gate counts for that sha:
+`origin/<default>` (in a repo with no remote, of the local default branch) or
+the `Head:` of a record the gate counts for that sha:
 `Verdict: pass` with the reviewer's receipt and, where that record's audit is
 due, `Audit: pass` for the same sha with the auditor's (The gate). When the
 start is on the new head's first-parent chain

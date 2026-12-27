@@ -86,11 +86,11 @@ re-adds it by saying so.
 
 The drain is **finished** when a refill adds nothing. A batch whose pull
 request waits on a merge the repo does not make on its own does not hold the
-drain open: it goes in the report. Merging is never yours.
+drain open: it goes in the report. Merging is never yours to decide.
 
 ## 5 — Report
 
 One table: each ticket of the set with where it ended (`PR #61`, `accepted onto
 <batch>`, `waiting on you: <question>`), then the tickets left out by lane, as
-in the drain set's tables. Below it, the pull requests to merge, in the order
-the batches ship.
+in the drain set's tables. Below it, the pull requests to merge, or, in a repo
+without a remote, the batches ready to merge, in the order the batches ship.

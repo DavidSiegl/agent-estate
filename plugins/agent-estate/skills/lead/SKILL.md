@@ -12,7 +12,9 @@ reviewer (and auditor), and accepted by the lead running the ticket's criteria.
 Accepted tickets join their batch branch, by fast-forward or through one
 integration per batch, and each batch goes out as one pull request, so CI
 builds once per batch rather than once per ticket (`trunk-based`, "The branch
-lifecycle").
+lifecycle"). In a repo without a remote a batch goes out as a fast-forward of
+the local default branch instead (`lead.md`, "Shipping a batch"); read "pull
+request" below as that merge.
 
 Separate sessions close three gaps a single one leaves:
 
