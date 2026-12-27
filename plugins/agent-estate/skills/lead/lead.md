@@ -28,14 +28,40 @@ a `needs-info` only the user can answer, an
 acceptance that keeps failing, a `blocked` verdict, a usage limit, and a merge
 the repo does not make on its own.
 
+## The default branch
+
+`$TRUNK` in these steps is the ref batches start from and ship to: origin's
+default branch as just fetched, or, in a repo with no remote at all, the local
+`main` or `master`, whichever exists. Set it anew wherever a step uses it, since
+a shell's variables do not outlive its call:
+
+```bash
+MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)") || exit 1
+if [ -n "$(git -C "$MAIN" remote)" ]; then
+  git -C "$MAIN" fetch -q origin || exit 1
+  TRUNK=origin/HEAD
+else
+  TRUNK=$(git -C "$MAIN" for-each-ref --format='%(refname)' refs/heads/main refs/heads/master)
+  case $TRUNK in
+    refs/heads/main | refs/heads/master) ;;
+    *) echo "no remote, and not exactly one of main and master: ask the user" >&2; exit 1 ;;
+  esac
+fi
+```
+
+A failed fetch never falls back to the local branch, whose commits may not be
+pushed. Without a remote there are no pull requests either: "Shipping a batch"
+says how a batch reaches `$TRUNK` there.
+
 ## L2 — dispatch the frontier
 
 The frontier is every ticket the user agreed to in L1 that is
 `ready-for-agent`, has `Dispatch: none`, whose `Blocked by:` tickets in its
 own batch are all `Accepted: yes` and on the batch branch (L6), and whose batch waits on no batch still unmerged
 (`gh pr list --head <batch> --state merged` shows a merged one after its
-branch is gone). Tickets whose tests share a resource (a port, a database,
-a host) do not run together: dispatch the second when the first is accepted.
+branch is gone; without a remote, its tickets are all `resolved`). Tickets
+whose tests share a resource (a port, a database, a host) do not run together:
+dispatch the second when the first is accepted.
 
 Keep at most **three runs** going at once unless the user named another
 number, counting implementers, integrators, reviewers and auditors alike:
@@ -67,11 +93,10 @@ user the version changed and what that changes in your launches, and launch
 with the new lines. A run already going keeps its version until it is resumed.
 In pi, `pi.md` says what replaces this check.
 
-For each ticket, from the main checkout:
+For each ticket, from the main checkout, with `MAIN` and `TRUNK` set as in "The
+default branch":
 
 ```bash
-MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)") || exit 1
-git -C "$MAIN" fetch -q origin || exit 1
 BR=<feature-slug>-NN
 WT=$(dirname "$MAIN")/$(basename "$MAIN")-$BR
 TICKET=$MAIN/.scratch/<feature-slug>/issues/NN-<slug>.md
@@ -84,7 +109,7 @@ if [ -e "$BWT" ]; then
     { echo "$BWT is not this batch's worktree: rename the batch" >&2; exit 1; }
 else
   git -C "$MAIN" worktree add -q --lock --reason "lead batch $BATCH" \
-    -b "$BATCH" "$BWT" origin/HEAD || exit 1
+    -b "$BATCH" "$BWT" "$TRUNK" || exit 1
 fi
 git -C "$MAIN" worktree add -q -b "$BR" "$WT" "$BATCH" || exit 1
 SID=$(cat /proc/sys/kernel/random/uuid) || exit 1
@@ -248,20 +273,18 @@ Integrate when any of these holds:
 - every ticket whose `Batch:` names the batch is accepted, and one waits
   unfolded;
 - a ticket ready to dispatch is blocked by an accepted one still unfolded;
-- the batch is about to ship and the default branch moved on: after
-  `git -C "$MAIN" fetch -q origin`,
-  `git -C "$BWT" merge-base --is-ancestor origin/HEAD HEAD` exits 1 (any other
-  status but 0 is git's error: stop and report it).
+- the batch is about to ship and the default branch moved on: with `TRUNK` set
+  anew, `git -C "$BWT" merge-base --is-ancestor "$TRUNK" HEAD` exits 1 (any
+  other status but 0 is git's error: stop and report it).
 
 1. **Write the integration ticket**, `batches/<batch>.md` in the board's
    directory, in the shape of `templates/ticket.md`; `batches/` keeps it out
    of the frontier and the tracker's sync. Under `## What`: the batch head it
    starts from, then, as full shas, the accepted head of each unfolded ticket
-   in the order to merge, and last what `origin/HEAD` resolves to after
-   `git -C "$MAIN" fetch -q origin` (a sha, since every later fetch moves the
-   ref); the batch's record by path; and what the repo asks of each pull
-   request beyond the tickets (a version raise, release notes), done once here
-   for the batch. Under `## Acceptance`: A1, the head merges in the listed
+   in the order to merge, and last what `$TRUNK`, set anew, resolves to (a sha,
+   since the ref moves on); the batch's record by path; and what the repo asks
+   of each pull request beyond the tickets (a version raise, release notes),
+   done once here for the batch. Under `## Acceptance`: A1, the head merges in the listed
    shas and nothing else, each as a merge the readers read as its resolution
    (`cross-review`, Rounds). With `START` the batch head and `SHAS` the listed
    shas, this prints nothing:
@@ -301,7 +324,8 @@ needed no integration gets its ticket then.
 ### Shipping a batch
 
 Once every ticket whose `Batch:` names the batch is on its branch and the
-branch holds `origin/HEAD` (integrating first where it does not):
+branch holds `$TRUNK` (integrating first where it does not), ship it. Without
+a remote, go to "Without a remote" below; otherwise:
 
 1. **Push and open the pull request**, `git -C "$BWT" push -u origin "$BATCH"`,
    then `gh pr create --head "$BATCH"` the way the repo does, naming each
@@ -336,6 +360,32 @@ user or a check after a `/clear` finds it so:
 2. **Unlock the batch worktree**, `git -C "$MAIN" worktree unlock "$BWT"`, so
    the cleanup can remove it and its branch.
 
+**Without a remote**, the batch ships when the local default branch is
+fast-forwarded to it. No push runs, so no hook holds the batch to its review:
+first check that a record reads `Head:` at the batch branch's head, with
+`Verdict: pass`, and `Audit: pass` for the same sha where an audit is due.
+Then tell the user that the batch is ready, naming its tickets, and ask
+whether to merge it; where `git config --get agent.directToMain` prints
+`true`, merge without asking. With `SHA` that head, in the worktree that has
+the default branch checked out (`git worktree list`), usually the main
+checkout:
+
+```bash
+git merge --ff-only "$SHA"
+```
+
+or, where none has, `git -C "$MAIN" fetch -q . "$SHA:$TRUNK"`, which also only
+fast-forwards. When git refuses because the default branch moved on, integrate
+again; when it refuses over uncommitted changes, those are the user's: tell
+them, and touch nothing.
+
+A ticket is merged once
+`git -C "$MAIN" merge-base --is-ancestor <its Accepted: sha> "$TRUNK"` exits 0,
+whoever merged it. Then do the two steps above, for every ticket of the batch,
+the integration ticket included, that this holds for, with
+`Merged as <sha>, <date>.` as the comment. The batches that wait on it are
+dispatched after that.
+
 ## The board
 
 `board.md` in the board's directory (end of this section), written by the
@@ -360,7 +410,8 @@ Each background run wakes the lead when it exits: handle that run, then
 dispatch whatever the frontier now allows. Report one line per ticket that
 changed, in its own words: `03 retry on 429: implementing`, `in review, round
 2`, `accepted onto <batch>`, `waiting on you: <question>`, and one per batch
-once its pull request opens: `<batch>: PR #61`.
+once its pull request opens: `<batch>: PR #61`, or, without a remote,
+`<batch>: ready to merge`.
 
 A usage limit stops dispatch: launch nothing until the reset time the log
 gives, and tell the user that time. Runs already going finish on their own.
@@ -385,8 +436,8 @@ After a `/clear`, the state is on disk: read the board (one whose first
 line is `Drain:` is a drain's: load `drain-tickets` too, and go on at its
 step 4 once the runs below are accounted for), then check it against each
 ticket's and integration ticket's `Status:`, `Batch:`, `Dispatch:` and
-`Accepted:`, whether its accepted sha is on its batch branch or that batch's
-pull request merged (a merged batch whose tickets are not yet `resolved` gets
+`Accepted:`, whether its accepted sha is on its batch branch or that batch
+merged (a merged batch whose tickets are not yet `resolved` gets
 "Shipping a batch"'s steps for a merged one now), the records they name, and
 the logs under the board's `logs/` and `.scratch/reviews/logs/`. Check `ps` for
 implementer, integrator, reviewer and auditor runs still going before

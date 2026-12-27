@@ -10,7 +10,9 @@ invisible to it, and a review of a tree that has since moved is worse than none.
 ROOT=$(git rev-parse --show-toplevel) || exit 1   # not a repo: there is nothing to gate
 # The records' home: the main checkout's, also when ROOT is a linked worktree.
 REVIEWS=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.scratch/reviews
-BASE=$(git merge-base HEAD origin/HEAD)  # the default branch; name the PR's base if it is another
+# The default branch; name the PR's base if it is another, and in a repo with no
+# remote the local main or master.
+BASE=$(git merge-base HEAD origin/HEAD)
 mkdir -p "$REVIEWS"
 git diff --name-only "$BASE"
 ```
