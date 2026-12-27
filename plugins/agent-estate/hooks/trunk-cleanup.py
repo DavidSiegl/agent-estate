@@ -14,10 +14,16 @@ prints is a report for Claude: SessionStart puts stdout in the session's
 context. Always exits 0, so a failure here never blocks a session; a failure
 is reported instead.
 
-It first fetches origin with --prune (no credential prompt), then judges
-against origin's default branch, refs/remotes/origin/HEAD; without that ref it
-removes nothing and says how to set it. A failed fetch is reported and the
-judgment uses the refs as last fetched, which can only make less look merged.
+In a repo with a remote it first fetches origin with --prune (no credential
+prompt), then judges against origin's default branch, refs/remotes/origin/HEAD;
+without that ref it removes nothing and says how to set it. A failed fetch is
+reported and the judgment uses the refs as last fetched, which can only make
+less look merged. It never judges by the local default branch there, whose
+commits may not be pushed yet.
+
+In a repo with no remote at all (`git remote` prints nothing) it judges against
+the local default branch: main or master, whichever exists. With both or
+neither it removes nothing and says so.
 
 A linked worktree is removed when all of these hold, and kept, with the
 reason, otherwise:
@@ -29,19 +35,29 @@ reason, otherwise:
     worktree is kept), and no Claude Code or pi session started in it was
     written to in the last LIVE_SESSION_SECONDS;
   - `git status --ignored` shows no change, no untracked file, and no ignored
-    path outside REGENERABLE.
+    path other than those in REGENERABLE and those the repo names (below).
 The main checkout is never removed. Worktree records whose directory is gone
 are pruned (`git worktree prune`, which leaves locked ones).
+
+A repo names further ignored paths that its builds recreate in its local git
+config, one value per path, each from the repo's root and covering what lies
+below it:
+
+    git config --local --add agent.regenerable game/.import
+
+A value is a literal path, not a pattern. One that is the root, lies outside
+the repo, or is .scratch/ or below it is refused and reported; the others
+still count.
 
 A local branch other than the default is deleted when it is checked out in no
 worktree (after the removals above) and its tip is merged. The deletion is a
 compare-and-delete of the tip that was judged, so a branch that moved
 meanwhile stays.
 
-A commit is merged when it is an ancestor of origin's default branch, or is
-the head commit of a merged pull request (`gh pr list --state merged`, which
-covers squash and rebase merges); without a working gh only the first test is
-made. A branch that never left the default branch's history counts as merged:
+A commit is merged when it is an ancestor of the default branch judged
+against, or, in a repo with a remote, is the head commit of a merged pull
+request (`gh pr list --state merged`, which covers squash and rebase merges);
+without a working gh only the first test is made. A branch that never left the default branch's history counts as merged:
 deleting it loses no commit.
 
 Every branch that remains is reported with how far it is ahead of and behind
@@ -52,12 +68,13 @@ cue to merge, rebase or ask the user about it.
 import argparse
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # A session idle this long is taken as over: its transcript would have been
 # written if it were still working there.
@@ -65,8 +82,9 @@ LIVE_SESSION_SECONDS = 24 * 3600
 # The trunk-based skill's limit on how long work stays off the default branch.
 STALE_BRANCH_SECONDS = 24 * 3600
 # Ignored directories that builds and tools recreate, matched against every
-# component of an ignored path; any other ignored path counts as work (above
-# all .scratch/, which holds tickets and review records).
+# component of an ignored path; any other ignored path the repo does not name
+# itself (repo_regenerable) counts as work (above all .scratch/, which holds
+# tickets and review records).
 REGENERABLE = {"__pycache__", "node_modules", ".venv", "venv", "target", ".pytest_cache",
                ".mypy_cache", ".ruff_cache", ".tox", ".gradle", "dist", "build"}
 FETCH_TIMEOUT = 30
@@ -75,10 +93,11 @@ FETCH_TIMEOUT = 30
 def git(root, *args, check=True, timeout=None):
     """git's stdout for `git -C root args`; raises CalledProcessError when git
     exits non-zero and check is set, OSError when git cannot run,
-    TimeoutExpired past timeout seconds."""
+    TimeoutExpired past timeout seconds. Bytes that are not UTF-8, as a file
+    name may hold, come back as surrogates, which print() rejects."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                          check=check, timeout=timeout, env=env).stdout
+                          errors="surrogateescape", check=check, timeout=timeout, env=env).stdout
 
 
 @dataclass
@@ -138,27 +157,82 @@ def worktrees(root):
 
 
 class Judge:
-    """Decides whether a commit is merged into origin's default branch."""
+    """Decides whether a commit is merged into the default branch. default is
+    that branch's short name, default_ref the ref that commits are judged
+    against, and pr_heads the commits that count as merged without being in it."""
 
-    def __init__(self, root, default_ref):
+    def __init__(self, root, default, default_ref, pr_heads=frozenset()):
         self.root = root
+        self.default = default
         self.default_ref = default_ref
-        self.pr_heads = self._merged_pr_heads()
-
-    def _merged_pr_heads(self):
-        try:
-            out = subprocess.run(["gh", "pr", "list", "--state", "merged", "--limit", "1000",
-                                  "--json", "headRefOid"], cwd=self.root, capture_output=True,
-                                 text=True, check=True, timeout=FETCH_TIMEOUT).stdout
-            return {pr["headRefOid"] for pr in json.loads(out)}
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-            return set()
+        self.pr_heads = pr_heads
 
     def merged(self, commit):
         if commit in self.pr_heads:
             return True
         return subprocess.run(["git", "-C", str(self.root), "merge-base", "--is-ancestor",
                                commit, self.default_ref], capture_output=True).returncode == 0
+
+
+def merged_pr_heads(root):
+    """The head commits of the repo's merged pull requests, empty when gh
+    cannot tell."""
+    try:
+        out = subprocess.run(["gh", "pr", "list", "--state", "merged", "--limit", "1000",
+                              "--json", "headRefOid"], cwd=root, capture_output=True,
+                             text=True, check=True, timeout=FETCH_TIMEOUT).stdout
+        return {pr["headRefOid"] for pr in json.loads(out)}
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return set()
+
+
+def judge_by_origin(root, report):
+    """The Judge for a repo with a remote, after fetching origin; None, with
+    the reason in report.problems, when origin's default branch is not known."""
+    try:
+        git(root, "fetch", "--quiet", "--prune", "--no-recurse-submodules", "origin", timeout=FETCH_TIMEOUT)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        # Not git's stderr: this report goes into Claude's context, and the server
+        # can put its own words there (sideband, ERR packets, its command's stderr)
+        # under any prefix, git's `fatal:` included.
+        detail = f"exit status {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else "timed out"
+        report.problems.append(f"git fetch origin failed ({detail}), judging on refs as last fetched; "
+                               "`git fetch origin` shows why")
+    try:
+        default_ref = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip()
+    except subprocess.CalledProcessError:
+        report.problems.append("no refs/remotes/origin/HEAD, so nothing can be shown merged; "
+                               "set it with `git remote set-head origin --auto`")
+        return None
+    return Judge(root, default_ref.removeprefix("origin/"), default_ref, merged_pr_heads(root))
+
+
+def judge_by_local_branch(root, report):
+    """The Judge for a repo without a remote; None, with the reason in
+    report.problems, when main and master both exist or neither does."""
+    refs = git(root, "for-each-ref", "--format=%(refname)", "refs/heads").splitlines()
+    found = [name for name in ("main", "master") if f"refs/heads/{name}" in refs]
+    if len(found) != 1:
+        which = "both a main and a master" if found else "neither a main nor a master"
+        report.problems.append(f"no remote, and {which} branch, so the default branch is not known "
+                               "and nothing can be shown merged")
+        return None
+    return Judge(root, found[0], f"refs/heads/{found[0]}")
+
+
+def repo_regenerable(root, report):
+    """The paths the repo's agent.regenerable values name, relative to its
+    root; each refused value (module docstring) goes to report.problems."""
+    paths = []
+    values = git(root, "config", "--local", "-z", "--get-all", "agent.regenerable", check=False)
+    for value in values.split("\0")[:-1]:
+        path = PurePosixPath(posixpath.normpath(value))
+        if path.is_absolute() or not path.parts or path.parts[0] in ("..", ".scratch"):
+            report.problems.append(f"agent.regenerable {value!r} refused: it must name a path below the "
+                                   "repo's root, outside .scratch/")
+            continue
+        paths.append(path)
+    return paths
 
 
 def project_dir_name(path):
@@ -212,19 +286,25 @@ def process_cwds():
     return cwds
 
 
-def unsaved_work(path):
-    """The first `git status` line in the worktree at path that is work: a
-    change, an untracked file, or an ignored path outside REGENERABLE; None
-    when there is none."""
-    for line in git(path, "status", "--porcelain", "--ignored", "--untracked-files=all").splitlines():
-        if line.startswith("!! ") and REGENERABLE & set(Path(line[3:]).parts):
-            continue
-        return line
+def unsaved_work(path, regenerable):
+    """The first `git status` entry in the worktree at path that is work: a
+    change, an untracked file, or an ignored path neither in REGENERABLE nor
+    at or below one of the paths in regenerable; None when there is none.
+    An entry with unprintable characters comes back escaped."""
+    # -z, since git otherwise quotes a path with a space or a non-ASCII letter,
+    # which then matches no path in regenerable.
+    for entry in git(path, "status", "--porcelain", "-z", "--ignored", "--untracked-files=all").split("\0")[:-1]:
+        if entry.startswith("!! "):
+            ignored = PurePosixPath(entry[3:])
+            if REGENERABLE & set(ignored.parts) or any(ignored.is_relative_to(r) for r in regenerable):
+                continue
+        return entry if entry.isprintable() else ascii(entry)
     return None
 
 
-def keep_reason(wt, main, judge, cwds, now):
-    """Why the linked worktree wt must stay, or None when it may go."""
+def keep_reason(wt, main, judge, regenerable, cwds, now):
+    """Why the linked worktree wt must stay, or None when it may go.
+    regenerable is as for unsaved_work."""
     if not judge.merged(wt.head):
         return "not merged"
     if wt.locked is not None:
@@ -241,7 +321,7 @@ def keep_reason(wt, main, judge, cwds, now):
         return "a process is working in it"
     if recent_session(wt.path, now):
         return "a Claude Code or pi session used it in the last day"
-    work = unsaved_work(wt.path)
+    work = unsaved_work(wt.path, regenerable)
     if work:
         return f"unsaved work: {work}"
     return None
@@ -251,7 +331,7 @@ def label(wt):
     return f"{wt.path} [{wt.branch or 'detached ' + wt.head[:8]}]"
 
 
-def clean_worktrees(root, judge, report, dry_run, now):
+def clean_worktrees(root, judge, regenerable, report, dry_run, now):
     """Removes the linked worktrees keep_reason lets go, and prunes records of
     deleted ones."""
     all_wts = worktrees(root)
@@ -260,7 +340,7 @@ def clean_worktrees(root, judge, report, dry_run, now):
     for wt in all_wts[1:]:
         if wt.prunable is not None:
             continue
-        why = keep_reason(wt, main, judge, cwds, now)
+        why = keep_reason(wt, main, judge, regenerable, cwds, now)
         if why == "not merged":
             continue
         if why:
@@ -277,14 +357,14 @@ def clean_worktrees(root, judge, report, dry_run, now):
         git(root, "worktree", "prune")
 
 
-def clean_branches(root, default, judge, report, dry_run, now):
+def clean_branches(root, judge, report, dry_run, now):
     """Deletes merged branches no worktree has checked out; reports the
     others that are old or whose upstream is gone."""
     checked_out = {wt.branch for wt in worktrees(root) if wt.branch}
     fmt = "%(refname:short)%00%(objectname)%00%(upstream:track)"
     for line in git(root, "for-each-ref", f"--format={fmt}", "refs/heads").splitlines():
         name, tip, track = line.split("\0")
-        if name == default or name in checked_out:
+        if name == judge.default or name in checked_out:
             continue
         if judge.merged(tip):
             if not dry_run:
@@ -321,25 +401,11 @@ def clean(repo, dry_run=False):
     docstring says are reported."""
     report = Report()
     root = Path(git(repo, "rev-parse", "--show-toplevel").strip())
-    try:
-        git(root, "fetch", "--quiet", "--prune", "--no-recurse-submodules", "origin", timeout=FETCH_TIMEOUT)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-        # Not git's stderr: this report goes into Claude's context, and the server
-        # can put its own words there (sideband, ERR packets, its command's stderr)
-        # under any prefix, git's `fatal:` included.
-        detail = f"exit status {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else "timed out"
-        report.problems.append(f"git fetch origin failed ({detail}), judging on refs as last fetched; "
-                               "`git fetch origin` shows why")
-    try:
-        default_ref = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip()
-    except subprocess.CalledProcessError:
-        report.problems.append("no refs/remotes/origin/HEAD, so nothing can be shown merged; "
-                               "set it with `git remote set-head origin --auto`")
-        return report.text(root, dry_run)
-    judge = Judge(root, default_ref)
-    now = time.time()
-    clean_worktrees(root, judge, report, dry_run, now)
-    clean_branches(root, default_ref.removeprefix("origin/"), judge, report, dry_run, now)
+    judge = judge_by_origin(root, report) if git(root, "remote").strip() else judge_by_local_branch(root, report)
+    if judge:
+        now = time.time()
+        clean_worktrees(root, judge, repo_regenerable(root, report), report, dry_run, now)
+        clean_branches(root, judge, report, dry_run, now)
     return report.text(root, dry_run)
 
 
