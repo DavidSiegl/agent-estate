@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tests for trunk-cleanup.py: run `python3 trunk-cleanup_test.py`. Each test
 works in a clone of a scratch bare repo whose default branch is main, with
-agent.trunkBased on (NoRemote takes the remote away), a stub `gh` that reports the merged pull request heads in
-$MERGED_HEADS, and a CLAUDE_CONFIG_DIR and PI_CODING_AGENT_DIR with no
-sessions."""
+agent.trunkBased on (NoRemote takes the remote away), a stub `gh` that reports
+the merged pull request heads in $MERGED_HEADS, and a CLAUDE_CONFIG_DIR and
+PI_CODING_AGENT_DIR with no sessions."""
 import json
 import os
 import stat
@@ -210,6 +210,15 @@ class NoRemote(Scratch):
         self.assertIn("neither a main nor a master branch", out)
         self.assert_nothing_removed(out)
 
+    def test_worktree_on_the_default_branch_stays(self):
+        self.git("switch", "-qc", "dev")
+        trunk = self.tmp / "trunk"
+        self.git("worktree", "add", "-q", str(trunk), "main")
+        out = self.hook()
+        self.assertTrue(trunk.exists())
+        self.assertNotIn(str(trunk), out)
+        self.assertFalse(self.merged.exists())
+
     def test_untracked_file_keeps_it(self):
         (self.merged / "notes").write_text("x")
         out = self.hook()
@@ -299,6 +308,20 @@ class Worktrees(Scratch):
         self.assertIn(f"worktree {path} [w]", out)
         self.assertFalse(path.exists())
         self.assertNotIn("w", self.branches())
+
+    def test_worktree_on_the_default_branch_stays(self):
+        self.git("switch", "-qc", "dev")
+        trunk = self.tmp / "trunk"
+        self.git("worktree", "add", "-q", str(trunk), "main")
+        self.assertNotIn(str(trunk), self.hook())
+        self.assertTrue(trunk.exists())
+
+    def test_removed_names_that_are_not_utf8_are_reported_escaped(self):
+        path = self.worktree(os.fsdecode(b"wt\xfc"), os.fsdecode(b"w\xfc"))
+        out = self.hook()
+        self.assertIn(r"wt\udcfc [w\udcfc]", out)
+        self.assertIn(r"branch w\udcfc", out)
+        self.assertFalse(path.exists())
 
     def test_untracked_file_keeps_it(self):
         path = self.worktree("wt", "w")

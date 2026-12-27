@@ -200,10 +200,3 @@
   in a linked worktree, `git status --porcelain --ignored --untracked-files=all` there prints `!!
   .scratch/reviews/.keep`, so automatic cleanup keeps that worktree and its branch once merged." Nothing is lost; the
   worktree is removed by hand. Closes when `unsaved_work` passes over `.scratch/reviews/.keep`, with a test.
-
-- **The trunk cleanup removes a linked worktree that has the default branch checked out.** `keep_reason`
-  (`plugins/agent-estate/hooks/trunk-cleanup.py`) judges a worktree by its HEAD alone, and the default branch's is
-  always merged once pushed (without a remote, always). So where the main checkout is on another branch and a linked
-  worktree holds `main`, a clean one unused for a day is removed, seen with `--dry-run`. No commit is lost, as the
-  branch stays; the worktree has to be added again. Closes when `keep_reason` keeps a worktree on `judge.default`, with
-  a test for a repo with a remote and one without.

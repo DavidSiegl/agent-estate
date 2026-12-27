@@ -36,8 +36,9 @@ reason, otherwise:
     written to in the last LIVE_SESSION_SECONDS;
   - `git status --ignored` shows no change, no untracked file, and no ignored
     path other than those in REGENERABLE and those the repo names (below).
-The main checkout is never removed. Worktree records whose directory is gone
-are pruned (`git worktree prune`, which leaves locked ones).
+The main checkout is never removed, nor is a worktree that has the default
+branch checked out. Worktree records whose directory is gone are pruned (`git
+worktree prune`, which leaves locked ones).
 
 A repo names further ignored paths that its builds recreate in its local git
 config, one value per path, each from the repo's root and covering what lies
@@ -54,11 +55,11 @@ worktree (after the removals above) and its tip is merged. The deletion is a
 compare-and-delete of the tip that was judged, so a branch that moved
 meanwhile stays.
 
-A commit is merged when it is an ancestor of the default branch judged
-against, or, in a repo with a remote, is the head commit of a merged pull
-request (`gh pr list --state merged`, which covers squash and rebase merges);
-without a working gh only the first test is made. A branch that never left the default branch's history counts as merged:
-deleting it loses no commit.
+A commit is merged when it is an ancestor of the default branch judged against,
+or, in a repo with a remote, is the head commit of a merged pull request (`gh
+pr list --state merged`, which covers squash and rebase merges); without a
+working gh only the first test is made. A branch that never left the default
+branch's history counts as merged: deleting it loses no commit.
 
 Every branch that remains is reported with how far it is ahead of and behind
 the default branch when its oldest unmerged commit is older than
@@ -94,7 +95,7 @@ def git(root, *args, check=True, timeout=None):
     """git's stdout for `git -C root args`; raises CalledProcessError when git
     exits non-zero and check is set, OSError when git cannot run,
     TimeoutExpired past timeout seconds. Bytes that are not UTF-8, as a file
-    name may hold, come back as surrogates, which print() rejects."""
+    name may hold, come back as surrogates, which main() lets print() escape."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
                           errors="surrogateescape", check=check, timeout=timeout, env=env).stdout
@@ -338,7 +339,7 @@ def clean_worktrees(root, judge, regenerable, report, dry_run, now):
     main = all_wts[0].path
     cwds = process_cwds()
     for wt in all_wts[1:]:
-        if wt.prunable is not None:
+        if wt.prunable is not None or wt.branch == judge.default:
             continue
         why = keep_reason(wt, main, judge, regenerable, cwds, now)
         if why == "not merged":
@@ -420,6 +421,9 @@ def hook():
 
 
 def main():
+    # A name that is not UTF-8 (git()) would otherwise stop the report after the
+    # removals it tells of.
+    sys.stdout.reconfigure(errors="backslashreplace")
     if sys.argv[1:] == ["hook"]:
         run = hook
     else:

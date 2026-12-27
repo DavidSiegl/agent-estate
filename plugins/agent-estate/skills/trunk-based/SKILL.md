@@ -9,9 +9,9 @@ argument-hint: "[on | off | status | clean [repo | all]]"
 The default branch (`main` or `master`, whichever `origin/HEAD` names) is the
 only long-lived branch. Everything else is a short detour from it. In a repo
 without a remote it is the local `main` or `master`, whichever exists: read
-`origin/<default>` below as that branch, and skip the fetches and pushes. Whether an
-agent branches at all is `~/.claude/CLAUDE.md`'s rule (Git → Commit handling,
-`agent.directToMain`). This skill covers what happens once it does.
+`origin/<default>` below as that branch, and skip the fetches and pushes.
+Whether an agent branches at all is `~/.claude/CLAUDE.md`'s rule (Git → Commit
+handling, `agent.directToMain`). This skill covers what happens once it does.
 
 ## The branch lifecycle
 
