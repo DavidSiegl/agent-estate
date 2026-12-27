@@ -7,9 +7,11 @@ argument-hint: "[on | off | status | clean [repo | all]]"
 # Trunk-based development
 
 The default branch (`main` or `master`, whichever `origin/HEAD` names) is the
-only long-lived branch. Everything else is a short detour from it. Whether an
-agent branches at all is `~/.claude/CLAUDE.md`'s rule (Git → Commit handling,
-`agent.directToMain`). This skill covers what happens once it does.
+only long-lived branch. Everything else is a short detour from it. In a repo
+without a remote it is the local `main` or `master`, whichever exists: read
+`origin/<default>` below as that branch, and skip the fetches and pushes.
+Whether an agent branches at all is `~/.claude/CLAUDE.md`'s rule (Git → Commit
+handling, `agent.directToMain`). This skill covers what happens once it does.
 
 ## The branch lifecycle
 
@@ -64,7 +66,8 @@ branches and reports the branches that lag. Its docstring is the rule for what
 counts as merged and what keeps a worktree: unsaved work, a live process or a
 recent session, a lock, or being a tool's own. Everything it removes is
 provably on `origin/<default>` already, or is the head of a merged pull
-request.
+request. In a repo without a remote, it is on the local default branch; with
+both a `main` and a `master` there, or neither, nothing is removed.
 
 ### Automatic, per repo
 
@@ -73,6 +76,15 @@ SessionStart hook run the cleanup at every session start and resume. It
 removes without asking and puts its report in the session's context. Like
 `agent.directToMain`, it covers every worktree of the repo and is never
 committed.
+
+An ignored file counts as unsaved work unless it lies in a folder that builds
+are known to recreate (`node_modules`, `target` and the like). When the report
+keeps worktrees over a folder that the repo's own build or import step
+recreates, offer to name it, and set it only on the user's yes, since what
+lies below it is then deleted with a merged worktree:
+`git config --local --add agent.regenerable <path from the repo's root>`, once
+per folder. It holds for runs on demand too. The docstring says which values
+are refused.
 
 The skill's argument (`$ARGUMENTS`) sets it for the repo at the current
 directory (`git rev-parse --show-toplevel`; outside a repo, say so and stop):
