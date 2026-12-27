@@ -217,6 +217,26 @@ class ReadmeSync(unittest.TestCase):
         self.commit("init/apply.py")
         self.assertEqual(self.hook()[0], 0)
 
+    def check(self, *args, cwd=None):
+        r = subprocess.run([HOOK, *args], cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
+        return r.returncode, r.stderr
+
+    def test_check_judges_a_range(self):
+        self.commit("other.txt")
+        self.assertEqual(self.check("main", "b"), (0, ""))
+        self.commit("init/apply.py")
+        self.git("switch", "-q", "main")
+        code, err = self.check("main", "b")
+        self.assertEqual(code, 1)
+        self.assertIn("init/apply.py", err)
+        self.assertNotIn("pull request", err)
+
+    def test_check_that_cannot_judge_says_so(self):
+        for args in (("main", "nosuch"), ("main",)):
+            code, err = self.check(*args)
+            self.assertEqual(code, 2)
+            self.assertIn("readme-sync.py", err)
+
     def test_outside_a_repo_and_bad_input_pass(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(self.hook(cwd=d)[0], 0)

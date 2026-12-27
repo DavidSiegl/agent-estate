@@ -59,9 +59,9 @@ The frontier is every ticket the user agreed to in L1 that is
 `ready-for-agent`, has `Dispatch: none`, whose `Blocked by:` tickets in its
 own batch are all `Accepted: yes` and on the batch branch (L6), and whose batch waits on no batch still unmerged
 (`gh pr list --head <batch> --state merged` shows a merged one after its
-branch is gone; without a remote, its tickets are all `resolved`). Tickets
-whose tests share a resource (a port, a database, a host) do not run together:
-dispatch the second when the first is accepted.
+branch is gone; without a remote, "Shipping a batch" says when one
+is). Tickets whose tests share a resource (a port, a database, a host) do not
+run together: dispatch the second when the first is accepted.
 
 Keep at most **three runs** going at once unless the user named another
 number, counting implementers, integrators, reviewers and auditors alike:
@@ -361,30 +361,46 @@ user or a check after a `/clear` finds it so:
    the cleanup can remove it and its branch.
 
 **Without a remote**, the batch ships when the local default branch is
-fast-forwarded to it. No push runs, so no hook holds the batch to its review:
-first check that a record reads `Head:` at the batch branch's head, with
-`Verdict: pass`, and `Audit: pass` for the same sha where an audit is due.
-Then tell the user that the batch is ready, naming its tickets, and ask
-whether to merge it; where `git config --get agent.directToMain` prints
-`true`, merge without asking. With `SHA` that head, in the worktree that has
-the default branch checked out (`git worktree list`), usually the main
-checkout:
+fast-forwarded to it, which only the user decides. With `TRUNK` set anew and
+`SHA=$(git -C "$BWT" rev-parse HEAD)`:
 
-```bash
-git merge --ff-only "$SHA"
-```
+1. **Run the checks a pull request would meet**, both from `$BWT`, with
+   `PLUGIN` the plugin's directory, the one that holds this file as
+   `skills/lead/lead.md`:
 
-or, where none has, `git -C "$MAIN" fetch -q . "$SHA:$TRUNK"`, which also only
-fast-forwards. When git refuses because the default branch moved on, integrate
-again; when it refuses over uncommitted changes, those are the user's: tell
-them, and touch nothing.
+   ```bash
+   "$PLUGIN/hooks/readme-sync.py" "$TRUNK" "$SHA"
+   "$PLUGIN/hooks/plugin-version.py" "$TRUNK" "$SHA"
+   ```
 
-A ticket is merged once
-`git -C "$MAIN" merge-base --is-ancestor <its Accepted: sha> "$TRUNK"` exits 0,
-whoever merged it. Then do the two steps above, for every ticket of the batch,
-the integration ticket included, that this holds for, with
-`Merged as <sha>, <date>.` as the comment. The batches that wait on it are
-dispatched after that.
+   Exit 1 is an integration round, as a hook's refusal is above; a README that
+   the round found still true, and said so under the integration ticket's
+   `## Comments`, passes. Exit 2 is an error: stop and report it.
+2. **Tell the user it is ready**, naming its tickets, and ask whether to merge
+   it. Write the board's line first: `<batch>: ready to merge at <SHA>`, with
+   those tickets. Go on with the other batches meanwhile.
+3. **On the user's yes, push it to the repo itself**, which runs the review
+   gate and the repo's own pre-push hook, and only fast-forwards:
+
+   ```bash
+   git -C "$MAIN" push --receive-pack='git -c receive.denyCurrentBranch=updateInstead receive-pack' \
+     . "$SHA:$TRUNK"
+   ```
+
+   `updateInstead` brings the files along where the default branch is checked
+   out, and refuses when a tracked file there has uncommitted changes. Those
+   are the user's: tell them, and touch nothing. A non-fast-forward means the
+   default branch moved on: integrate again. A hook's refusal is handled as
+   above.
+
+The batch is merged once `git -C "$MAIN" merge-base --is-ancestor <SHA>
+"$TRUNK"` exits 0 for the sha on its board line, whoever merged it. Then do the
+two steps for a merged pull request above, for the tickets on that line and the
+integration ticket, with `Merged as <SHA>, <date>.` as the comment, and dispatch
+the batches that wait on it. A squash or a rebase leaves the sha off the default
+branch: when that branch moved on while a batch was ready, ask the user whether
+they merged the batch that way before integrating again, and take their yes as
+merged.
 
 ## The board
 
@@ -394,9 +410,9 @@ ticket can: the tickets the user agreed to in L1, which bound L2's frontier,
 the batches in ship order and what each waits on (another batch, a
 pull request of another session's that must merge first), the run limit when it
 is not L2's three and why, and one dated line for each change no ticket's lines
-show: a pull request opened or merged, an integration round started, a wait on
-the user. Write each line as the change happens, not at the end of a turn: the
-board is what a lead after a `/clear` or a handover reads first. Where it and a
+show: a pull request opened or merged (without a remote, a batch ready at which
+sha, or merged), an integration round started, a wait on the user. Write each
+line as the change happens, not at the end of a turn: the board is what a lead after a `/clear` or a handover reads first. Where it and a
 ticket disagree, the ticket is right and the board is corrected. A lead whose
 tickets come from several features, or that runs a drain (`drain-tickets`),
 whose refills may bring in any feature, keeps its board, logs and integration
