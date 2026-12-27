@@ -160,7 +160,7 @@ def check(base: str, head: str) -> int:
     except subprocess.CalledProcessError as e:
         print(f"readme-sync.py: {' '.join(e.cmd)}: {str(e.stderr).strip()}", file=sys.stderr)
         return 2
-    except OSError as e:
+    except (OSError, ValueError) as e:  # ValueError: a file name that is not UTF-8
         print(f"readme-sync.py: {e}", file=sys.stderr)
         return 2
     if stale is None:

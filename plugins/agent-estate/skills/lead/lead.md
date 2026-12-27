@@ -388,31 +388,31 @@ fast-forwarded to it, which only the user decides. With `TRUNK` set anew and
    ```
 
    `updateInstead` brings the files along where the default branch is checked
-   out, and refuses when a tracked file there has uncommitted changes. Those
-   are the user's: tell them, and touch nothing. A non-fast-forward means the
-   default branch moved on: integrate again. A hook's refusal is handled as
-   above.
+   out, and refuses when a tracked file there has uncommitted changes or an
+   untracked one is in the way. Those are the user's: tell them, and touch
+   nothing. A non-fast-forward means the default branch moved on: integrate
+   again. A hook's refusal is handled as above.
 
 The batch is merged once `git -C "$MAIN" merge-base --is-ancestor <SHA>
 "$TRUNK"` exits 0 for the sha on its board line, whoever merged it. Then do the
 two steps for a merged pull request above, for the tickets on that line and the
 integration ticket, with `Merged as <SHA>, <date>.` as the comment, and dispatch
 the batches that wait on it. A squash or a rebase leaves the sha off the default
-branch: when that branch moved on while a batch was ready, ask the user whether
-they merged the batch that way before integrating again, and take their yes as
-merged.
+branch: when that branch moved on while a batch was ready, by anything but your
+own push of another batch, ask the user whether they merged the batch that way
+before integrating again, and take their yes as merged.
 
 ## The board
 
-`board.md` in the board's directory (end of this section), written by the
-lead alone, holds what no
-ticket can: the tickets the user agreed to in L1, which bound L2's frontier,
-the batches in ship order and what each waits on (another batch, a
-pull request of another session's that must merge first), the run limit when it
-is not L2's three and why, and one dated line for each change no ticket's lines
-show: a pull request opened or merged (without a remote, a batch ready at which
-sha, or merged), an integration round started, a wait on the user. Write each
-line as the change happens, not at the end of a turn: the board is what a lead after a `/clear` or a handover reads first. Where it and a
+`board.md` in the board's directory (end of this section), written by the lead
+alone, holds what no ticket can: the tickets the user agreed to in L1, which
+bound L2's frontier, the batches in ship order and what each waits on (another
+batch, a pull request of another session's that must merge first), the run
+limit when it is not L2's three and why, and one dated line for each change no
+ticket's lines show: a pull request opened or merged (without a remote, a batch
+ready at which sha, or merged), an integration round started, a wait on the
+user. Write each line as the change happens, not at the end of a turn: the
+board is what a lead after a `/clear` or a handover reads first. Where it and a
 ticket disagree, the ticket is right and the board is corrected. A lead whose
 tickets come from several features, or that runs a drain (`drain-tickets`),
 whose refills may bring in any feature, keeps its board, logs and integration

@@ -237,6 +237,12 @@ class ReadmeSync(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("readme-sync.py", err)
 
+    def test_check_of_a_name_that_is_not_utf8_cannot_judge(self):
+        self.commit(os.fsdecode(b"\xff.txt"))
+        code, err = self.check("main", "b")
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
+
     def test_outside_a_repo_and_bad_input_pass(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(self.hook(cwd=d)[0], 0)
